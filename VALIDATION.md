@@ -46,7 +46,7 @@ The separate product-name banner is removed. Sidebar navigation, compact actions
 
 Modern interface checks cover actual rendered checkboxes, persistence, target validation, search, busy state, readable application columns and four tabs at 800x560 and 1120x760. Console, connection-form and catalogue regression tests are also run. These are local UI tests and do not perform a tenant deployment.
 
-## Enterprise catalogue addition
+## Catalogue addition
 
 - 100 approved application references; 34 complete configurations validate through the real engine. The other 66 remain source/vendor setup entries and cannot be imported for automation.
 - 51 catalogue checks passed, including actual WPF Browse/Add clicks, search, filters, reference blocking, duplicate protection, connection preservation and registry uninstall/editor round-trip.
