@@ -1,0 +1,7 @@
+Use case: logo-brand
+Asset type: Windows application icon and compact sidebar logo for Intune App Automation.
+Primary request: A professional, distinctive geometric symbol for software packaging and automated updates. Form a compact monogram-like package from two interlocking angular planes, with a subtle upward progression cutout. Strong silhouette, precise proportions, balanced negative space. The icon must remain immediately legible at 24px.
+Style: Flat vector-like identity designed by a professional software brand studio. Restrained, confident and technical, with a maximum of three solid blue tones and a crisp off-white accent.
+Color palette: royal blue #3478F6, pale blue #93B9FF, off-white #E6EDF5; compatible with dark navy #0F1722.
+Composition: one isolated centered symbol filling 80 percent of a square canvas, on a fully transparent background.
+Constraints: No letters, no wordmark, no Microsoft logo, no generic circular refresh arrows, no cloud, no shield, no neon, no glow, no 3D render, no gradients, no drop shadows, no mockup, no watermark. Flat transparent PNG with clean edges.
