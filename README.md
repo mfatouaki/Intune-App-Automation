@@ -1,10 +1,13 @@
 # Intune App Automation
 
 <img width="1120" height="760" alt="image" src="https://github.com/user-attachments/assets/52ee42bb-f1b5-40c1-b8bb-ccff0d6da451" />
+<br><sub>Console: apps, versions and one-click updates</sub>
+
 <img width="846" height="563" alt="image" src="https://github.com/user-attachments/assets/3504b210-b53a-46d1-9ead-7a524cb1137b" />
+<br><sub>Windows Task Scheduler: runs the same updates without the console</sub>
+
 <img width="1007" height="710" alt="image" src="https://github.com/user-attachments/assets/ee9ffdf9-537a-4251-8779-443dda1f5369" />
-
-
+<br><sub>Intune: the app published and assigned by the tool</sub>
 
 PowerShell and WPF tool that keeps third-party Win32 apps up to date in Microsoft Intune. It checks vendor sources for new versions, downloads and verifies the installer, packages it as a Win32 app and publishes it through Microsoft Graph with supersedence and your group assignments. Intune installs it on devices; there is no device agent.
 
@@ -28,11 +31,9 @@ They belong to their authors and keep their own licenses. See [THIRD-PARTY-NOTIC
 
 Connection values in `apps.json` are placeholders. The rest of this page is the application's own documentation.
 
----
+**Portable Windows application, version 1.3.** Clone this repository (or download it as a ZIP) into a short local folder, such as `C:\IntuneUpdates`, and launch **IntuneAppAutomation.exe**. No installation, npm or web server. One configuration file: **apps.json**; no device agent.
 
-**Portable Windows application, version 1.3.** Extract the complete ZIP to a short local folder and launch **IntuneAppAutomation.exe**. No installation, npm or web server. One configuration file: **apps.json**; no device agent.
-
-The EXE is a native launcher for the English WPF interface and PowerShell update engine. Keep the entire extracted folder together: the EXE alone is not the application. Windows PowerShell 5.1 and .NET Framework 4.8 with Windows desktop components are required. The launcher runs as your current account and respects PowerShell execution policy.
+The EXE is a native launcher for the English WPF interface and PowerShell update engine. Keep the whole folder together: the EXE alone is not the application. Windows PowerShell 5.1 and .NET Framework 4.8 with Windows desktop components are required. The launcher runs as your current account and respects PowerShell execution policy.
 
 Quick workflow:
 
@@ -48,18 +49,16 @@ New: **Import JSON** adds a self-contained application profile, and the delivery
 
 **Bulk import:** select `profiles/ready-catalogue.json` to add all 34 configured profiles together. `Import-CatalogueApi.ps1` imports complete profiles from a compatible HTTPS catalogue. See [API import instructions](API-IMPORT.md); raw vendor/WinGet/RuckZuck metadata is not automatically converted into deployment profiles.
 
-The script reads an update source, compares its version with the actual version published in Intune, downloads and verifies a newer installer, packages it, and publishes a new Win32 app with supersedence and your group assignments. Intune handles installation on devices.
-
 ## Configure once
 
-1. Extract the entire folder to a short local path, such as `C:\IntuneUpdates`.
+1. Put the whole folder in a short local path, such as `C:\IntuneUpdates`.
 2. In `apps.json`, enter your App Registration tenant/client IDs and certificate thumbprint. Give the App Registration Microsoft Graph **Application** permissions `DeviceManagementApps.ReadWrite.All` and `Group.Read.All`, with admin consent.
 3. Set an app's `enabled` to `true`. Use a bundled `profile`, or add a custom application using the examples. For an app already in Intune, set `intuneAppId` to its exact Win32 application ID. The name, publisher and System/User context must match; `name` and `publisher` can override profile display metadata.
 4. Enter your group IDs and intents (`required`, `available`, `uninstall`; optional `exclude: true`).
 
 ## Open the application
 
-Double-click **IntuneAppAutomation.exe** in the extracted folder. **Start-IntuneAutomation.cmd** remains an alternative launcher. Extract to a short path such as `C:\IntuneUpdates`; startup checks the complete runtime inventory and rejects paths that are too long. Follow your organization's script signing policy.
+Double-click **IntuneAppAutomation.exe** in the application folder. **Start-IntuneAutomation.cmd** remains an alternative launcher. Use a short path such as `C:\IntuneUpdates`; startup checks the complete runtime inventory and rejects paths that are too long. Follow your organization's script signing policy.
 
 Use the sidebar to switch between Applications, Connection, Activity and Automation. **Track** and **Auto update** toggles save immediately. Choose groups with **Configure** before enabling automatic publication. Main actions are **Check versions**, **Package** and **Run updates**; comparison and reconciliation are under **More**. Controls are disabled when an operation is running or their selection requirements are unmet.
 
@@ -74,11 +73,11 @@ The console edits the same JSON used by the scheduled script. **Check sources** 
 
 Bundled profiles: `notepad-plus-plus`, `firefox`, `edge-enterprise`, `git-for-windows`, `pdf-xchange-editor`, `putty`, `vscode-system`, `vscode-user`, `zoom`, `powershell-7-lts`, `temurin-8`, `temurin-11`, `temurin-17`, `temurin-21`, `temurin-25`. Only enabled applications are checked.
 
-## Enterprise catalogue
+## Catalogue
 
 [catalogue/apps.json](catalogue/apps.json) contains the 100 approved application entries. **34 include packaging configurations**, including Chrome, Edge, Firefox, Adobe Reader, Notepad++, 7-Zip, Webex, Zoom, PuTTY, PowerShell, Git, VS Code and others. A configuration includes its source, install/uninstall commands, version detection and download trust rules. The other 66 entries require source or vendor setup and cannot be activated from the catalogue. The default view shows configured profiles; enable **Also show applications requiring vendor setup** to inspect the others.
 
-Public manifest access was blocked by a corporate proxy during catalogue preparation. Some commercial/VPN applications also require entitled installers. The 34 configurations passed engine validation; this is not a claim that all 34 installers have been downloaded or installed. Only specific workflows documented in validation reports were exercised end to end. Runtime signature/hash checks remain mandatory, and source changes can require updating a profile.
+Some public sources can be blocked by a proxy. Some commercial/VPN applications also require entitled installers. The 34 configurations passed engine validation; this is not a claim that all 34 installers have been downloaded or installed. Only specific workflows documented in validation reports were exercised end to end. Runtime signature/hash checks remain mandatory, and source changes can require updating a profile.
 
 WinGet profiles use the current Microsoft index for version discovery, then retrieve the matching public manifest and its checksum. The catalogue's recorded version is informational; it does not pin future updates. GitHub profiles use the selected official repository and release asset. Allow the required source hosts through your organization's approved proxy policy. No blocked source is bypassed.
 
@@ -86,7 +85,7 @@ Catalogue additions preserve your saved connection and existing app settings. A 
 
 ## Run
 
-Open Windows PowerShell 5.1 in the extracted folder:
+Open Windows PowerShell 5.1 in the application folder:
 
 ```powershell
 # Read sources and compare against Intune; no installer download or deployment.
@@ -134,7 +133,7 @@ Then run `Update-IntuneApps.ps1 -SaveClientSecret` **under the Windows account t
 
 ## Add your own source
 
-[examples/apps-notepad-ready.json](examples/apps-notepad-ready.json) is a self-contained Notepad++ configuration: official GitHub source, silent installation/uninstallation, approved publishers/domains and registry-version detection. It does not rely on a bundled profile. Its GUI source check, official installer download, signature/hash verification and real packaging were validated on 4 December 2026. No installation or Intune publication was performed in this JSON-specific test.
+[examples/apps-notepad-ready.json](examples/apps-notepad-ready.json) is a self-contained Notepad++ configuration: official GitHub source, silent installation/uninstallation, approved publishers/domains and registry-version detection. It does not rely on a bundled profile. Its GUI source check, official installer download, signature/hash verification and real packaging were validated. No installation or Intune publication was performed in this JSON-specific test.
 
 Copy the application object from its `apps` array into your existing `apps.json`, keeping your connection settings. Choose your groups and enable the app; enable `autoPublish` only when you want automatic publication. The example starts with both flags disabled and no groups. No script changes are needed.
 
