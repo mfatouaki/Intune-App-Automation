@@ -1,0 +1,47 @@
+{
+    "id":  "zoom-workplace",
+    "name":  "Zoom Workplace",
+    "publisher":  "Zoom",
+    "enabled":  false,
+    "autoPublish":  false,
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "Zoom.Zoom",
+                   "versionDiscovery":  "microsoftIndex"
+               },
+    "allowedDownloadHosts":  [
+                                 "zoom.us",
+                                 "cdn.zoom.us",
+                                 "us06st1.zoom.us",
+                                 "us04st1.zoom.us",
+                                 "us05st1.zoom.us"
+                             ],
+    "trustedPublishers":  [
+                              "Zoom Communications, Inc."
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallPath":  "",
+                         "uninstallArguments":  ""
+                     },
+    "detection":  {
+                      "type":  "file",
+                      "productCode":  "",
+                      "path":  "%ProgramFiles%\\Zoom\\bin\\Zoom.exe",
+                      "valueName":  ""
+                  },
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Collaboration",
+                      "status":  "configured",
+                      "reason":  "Existing packaging configuration; current source will be resolved and verified on each run.",
+                      "packageId":  "Zoom.Zoom",
+                      "installerTested":  false,
+                      "metadataNote":  "Manifest not cached; retained existing configuration where available."
+                  }
+}

@@ -1,0 +1,7 @@
+# Built or third-party files, not part of the source
+*.exe
+engine/tools/PSADT/
+engine/tools/PowerShellModules/
+engine/tools/IntuneWinAppUtil.exe
+engine/tools/*.pdf
+output/

@@ -1,0 +1,47 @@
+{
+    "id":  "db-browser-for-sqlite",
+    "name":  "DB Browser for SQLite",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Data and cloud tools",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "DBBrowserForSQLite.DBBrowserForSQLite",
+                      "installerTested":  false,
+                      "version":  "3.13.1",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/d/DBBrowserForSQLite/DBBrowserForSQLite/3.13.1/DBBrowserForSQLite.DBBrowserForSQLite.installer.yaml",
+                      "publisherUrl":  "https://sqlitebrowser.org/",
+                      "installerType":  "wix",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.708280+00:00"
+                  },
+    "publisher":  "DB Browser for SQLite Team",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "DBBrowserForSQLite.DBBrowserForSQLite",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  "en-US"
+               },
+    "allowedDownloadHosts":  [
+                                 "github.com",
+                                 "release-assets.githubusercontent.com",
+                                 "objects.githubusercontent.com"
+                             ],
+    "trustedPublishers":  [
+                              "DB Browser for SQLite"
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallArguments":  "/qn /norestart"
+                     },
+    "detection":  {
+                      "type":  "msi",
+                      "productCode":  "auto"
+                  }
+}

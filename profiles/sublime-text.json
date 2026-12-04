@@ -1,0 +1,48 @@
+{
+    "id":  "sublime-text",
+    "name":  "Sublime Text",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "IT utilities",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "SublimeHQ.SublimeText.4",
+                      "installerTested":  false,
+                      "version":  "4.0.0.421500",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/s/SublimeHQ/SublimeText/4/4.0.0.421500/SublimeHQ.SublimeText.4.installer.yaml",
+                      "publisherUrl":  "https://www.sublimetext.com/",
+                      "installerType":  "inno",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.652132+00:00"
+                  },
+    "publisher":  "Sublime HQ Pty Ltd",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "SublimeHQ.SublimeText.4",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  "en-US"
+               },
+    "allowedDownloadHosts":  [
+                                 "download.sublimetext.com"
+                             ],
+    "trustedPublishers":  [
+                              "Sublime HQ Pty Ltd"
+                          ],
+    "installation":  {
+                         "type":  "exe",
+                         "arguments":  "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+                         "uninstallMethod":  "registry",
+                         "uninstallArguments":  "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+                     },
+    "detection":  {
+                      "type":  "registry",
+                      "path":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+                      "valueName":  "DisplayVersion",
+                      "displayNamePattern":  "^Sublime\\ Text$"
+                  }
+}

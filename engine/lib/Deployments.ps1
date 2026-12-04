@@ -1,0 +1,88 @@
+function Get-AFRunAsAccount($App) {
+    $context=[string](Get-AppForgeProperty $App 'runAsAccount' 'system')
+    if (-not $context) {$context='system'}
+    if ($context -notin @('system','user')) {throw 'Install context must be system or user.'}
+    return $context
+}
+function Get-AFAssignments($App) {
+    $targets=Get-AppForgeProperty $App 'assignments' $null
+    # An explicit empty array means no deployment. Only old profiles fall back.
+    if ($null -eq $targets) {
+        $group=[string](Get-AppForgeProperty $App 'pilotGroupId' '')
+        $targets=if($group){@(@{groupId=$group;intent=(Get-AppForgeProperty $App 'intent' 'required');exclude=$false})}else{@()}
+    }
+    if (@($targets).Count -gt 100) {throw 'Maximum 100 assignments per app.'}
+    $seen=@{};$result=[Collections.Generic.List[object]]::new()
+    foreach($target in @($targets)) {
+        $group=[string](Get-AppForgeProperty $target 'groupId' '')
+        $intent=[string](Get-AppForgeProperty $target 'intent' 'required')
+        $exclude=Get-AppForgeProperty $target 'exclude' $false
+        if($group -notmatch '^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$'){throw 'Invalid group GUID.'}
+        if($intent -notin @('required','available','uninstall') -or $exclude -isnot [bool]){throw 'Assignment: invalid intent or exclusion.'}
+        $group=$group.ToLowerInvariant()
+        if($seen.ContainsKey($group)){throw 'A group cannot have conflicting assignments.'}
+        $seen[$group]=$true
+        $result.Add([PSCustomObject]@{groupId=$group;intent=$intent;exclude=$exclude})
+    }
+    return ,@($result.ToArray()|Sort-Object groupId)
+}
+function Get-AFDeploymentHash($App) {
+    return Get-AFHash ((Convert-AppForgeCanonicalValue @{runAsAccount=Get-AFRunAsAccount $App;assignments=Get-AFAssignments $App})|ConvertTo-Json -Depth 8 -Compress)
+}
+function Get-AFAssignmentSummary($App) {
+    $targets=Get-AFAssignments $App
+    if(-not $targets.Count){return 'No groups: packaging only'}
+    return (@($targets|ForEach-Object {($_.groupId+' : '+$_.intent+$(if($_.exclude){' (excluded)'}else{''}))}) -join "`n")
+}
+function Get-AFPackageHash($App) {
+    $copy=$App|ConvertTo-Json -Depth 25|ConvertFrom-Json
+    foreach($name in @('assignments','pilotGroupId','intent')){$copy.PSObject.Properties.Remove($name)}
+    if($App.usePsadt -and -not $App.customDeploymentScriptPath -and -not (Get-AppForgeProperty $App 'registryDisplayName' '')){
+        $wrapper=@{};foreach($name in @('Invoke-AppDeployToolkit.ps1','JsonDeployment.ps1','JsonWorkflow.ps1')){$wrapper[$name]=(Get-FileHash -LiteralPath (Join-Path $script:AFRoot ('tools\JsonPSADT\'+$name)) -Algorithm SHA256).Hash}
+        $copy|Add-Member -NotePropertyName jsonWrapperHashes -NotePropertyValue $wrapper -Force
+    }
+    return Get-AFAppHash $copy
+}
+function New-AFAssignmentBody($Target) {
+    return @{'@odata.type'='#microsoft.graph.mobileAppAssignment';intent=$Target.intent;target=@{'@odata.type'=$(if($Target.exclude){'#microsoft.graph.exclusionGroupAssignmentTarget'}else{'#microsoft.graph.groupAssignmentTarget'});groupId=$Target.groupId};settings=@{'@odata.type'='#microsoft.graph.win32LobAppAssignmentSettings';notifications='showAll'}}
+}
+function Test-AFAssignmentMatch($Remote,$Target) {
+    $type=if($Target.exclude){'#microsoft.graph.exclusionGroupAssignmentTarget'}else{'#microsoft.graph.groupAssignmentTarget'}
+    return ($Remote.target.groupId -ieq $Target.groupId -and $Remote.intent -ieq $Target.intent -and (Get-AppForgeProperty $Remote.target '@odata.type' '') -eq $type)
+}
+function Get-AFPublicationTargets($Publication) {
+    $rows=Get-AFRows 'SELECT * FROM publication_targets WHERE publication_id=@id ORDER BY group_id' @{id=$Publication.id}
+    if($rows.Count){return ,@($rows|ForEach-Object {[PSCustomObject]@{groupId=$_['group_id'];intent=$_['intent'];exclude=($_['exclude'] -eq 1);id=$_['assignment_id']}})}
+    return ,@([PSCustomObject]@{groupId=$Publication.pilot_group_id;intent=$Publication.intent;exclude=$false;id=$Publication.assignment_id})
+}
+function Remove-AFSelectedAssignments([string]$ReleaseId) {
+    $lock=Enter-AFEngine;$actionId='';$publication=$null
+    try{
+        $context=Assert-AFGraphContext
+        $rows=Get-AFRows 'SELECT * FROM publications WHERE release_id=@release AND tenant_id=@tenant' @{release=$ReleaseId;tenant=$context.TenantId}
+        if($rows.Count -ne 1 -or -not $rows[0]['app_id']){throw 'A publication in this tenant is required.'}
+        $publication=[PSCustomObject]$rows[0]
+        if($publication.phase -ne 'published-pilot'){throw 'Publication not confirmed or removal already requested. Reconcile before deleting assignments.'}
+        $base='/beta/deviceAppManagement/mobileApps/'+$publication.app_id
+        $remoteApp=Invoke-AppForgeGraph GET $base
+        if($remoteApp.notes -cne $publication.marker){throw 'Ownership marker not confirmed. Nothing removed.'}
+        $targets=Get-AFPublicationTargets $publication
+        $remote=Get-AFGraphCollection ($base+'/assignments')
+        foreach($target in $targets){if(-not $target.id -or @($remote|Where-Object {$_.id -ceq $target.id -and (Test-AFAssignmentMatch $_ $target)}).Count -ne 1){throw 'Assignment missing or changed. Nothing was removed.'}}
+        $actionId=[Guid]::NewGuid().ToString('N');$at=[DateTime]::UtcNow.ToString('o')
+        [AppForgeGui.Sqlite]::Batch($script:AFDatabase,@(
+            (New-AFDbOperation "INSERT INTO deployment_actions(id,publication_id,kind,state,requested_by,requested_at,message) VALUES(@id,@publication,'remove-pilot','requested',@actor,@at,'Removing tracked assignments only')" @{id=$actionId;publication=$publication.id;actor=Get-AFActor;at=$at}),
+            (New-AFDbOperation 'UPDATE automation_policies SET enabled=0,changed_at=@at WHERE app_id=@app' @{at=$at;app=(Get-AFRelease $ReleaseId).app_id}),
+            (New-AFAuditOperation 'assignments-removal-requested' $ReleaseId ($targets.Count.ToString()+' assignments created by this tool; other assignments preserved.'))))
+        Set-AFPublication $publication.id 'pilot-removal-uncertain' 'Removing assignments; do not retry automatically.'
+        foreach($target in @($targets|Sort-Object exclude)){$null=Invoke-AppForgeGraph DELETE ($base+'/assignments/'+[Uri]::EscapeDataString($target.id))}
+        $remaining=Get-AFGraphCollection ($base+'/assignments')
+        foreach($target in $targets){if(@($remaining|Where-Object {$_.id -ceq $target.id}).Count){throw 'Removal is partial or not confirmed.'}}
+        Set-AFPublication $publication.id 'pilot-removed' 'Tracked assignments removed. Application and other assignments preserved.'
+        $null=Invoke-AFDb "UPDATE deployment_actions SET state='completed',completed_at=@at,message='Assignment removal confirmed' WHERE id=@id" @{id=$actionId;at=[DateTime]::UtcNow.ToString('o')}
+        return @{removed=$true;appId=$publication.app_id;assignments=$targets}
+    }catch{
+        if($actionId){$null=Invoke-AFDb "UPDATE deployment_actions SET state='uncertain',message='Removal not confirmed; no automatic retry' WHERE id=@id" @{id=$actionId}}
+        throw
+    }finally{$lock.Dispose()}
+}

@@ -1,0 +1,50 @@
+{
+    "id":  "heidisql",
+    "name":  "HeidiSQL",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Data and cloud tools",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "HeidiSQL.HeidiSQL",
+                      "installerTested":  false,
+                      "version":  "12.22.0.7382",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/h/HeidiSQL/HeidiSQL/12.22.0.7382/HeidiSQL.HeidiSQL.installer.yaml",
+                      "publisherUrl":  "https://www.anse.de/",
+                      "installerType":  "inno",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.702827+00:00"
+                  },
+    "publisher":  "Ansgar Becker",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "HeidiSQL.HeidiSQL",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  ""
+               },
+    "allowedDownloadHosts":  [
+                                 "github.com",
+                                 "release-assets.githubusercontent.com",
+                                 "objects.githubusercontent.com"
+                             ],
+    "trustedPublishers":  [
+                              "Ansgar Becker"
+                          ],
+    "installation":  {
+                         "type":  "exe",
+                         "arguments":  "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+                         "uninstallMethod":  "registry",
+                         "uninstallArguments":  "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+                     },
+    "detection":  {
+                      "type":  "registry",
+                      "path":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+                      "valueName":  "DisplayVersion",
+                      "displayNamePattern":  "^HeidiSQL$"
+                  }
+}
