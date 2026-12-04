@@ -1,0 +1,45 @@
+{
+    "id":  "devolutions-remote-desktop-manager",
+    "name":  "Devolutions Remote Desktop Manager",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "VPN and remote access",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "Devolutions.RemoteDesktopManager",
+                      "installerTested":  false,
+                      "version":  "2026.3.19.0",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/d/Devolutions/RemoteDesktopManager/2026.3.19.0/Devolutions.RemoteDesktopManager.installer.yaml",
+                      "publisherUrl":  "https://devolutions.net/",
+                      "installerType":  "msi",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.728420+00:00"
+                  },
+    "publisher":  "Devolutions inc.",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "Devolutions.RemoteDesktopManager",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  "en-US"
+               },
+    "allowedDownloadHosts":  [
+                                 "cdn.devolutions.net"
+                             ],
+    "trustedPublishers":  [
+                              "Devolutions inc."
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallArguments":  "/qn /norestart"
+                     },
+    "detection":  {
+                      "type":  "msi",
+                      "productCode":  "auto"
+                  }
+}
