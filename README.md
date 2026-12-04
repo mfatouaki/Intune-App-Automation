@@ -1,6 +1,7 @@
 # Intune App Automation
 
 <img width="1120" height="760" alt="image" src="https://github.com/user-attachments/assets/52ee42bb-f1b5-40c1-b8bb-ccff0d6da451" />
+<img width="846" height="563" alt="image" src="https://github.com/user-attachments/assets/3504b210-b53a-46d1-9ead-7a524cb1137b" />
 <img width="1007" height="710" alt="image" src="https://github.com/user-attachments/assets/ee9ffdf9-537a-4251-8779-443dda1f5369" />
 
 
