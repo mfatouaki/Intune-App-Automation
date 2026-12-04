@@ -17,7 +17,7 @@ The catalogue is not fixed. The 34 included profiles are working examples. You a
 
 ## About this repository
 
-This repository holds everything needed to run the tool: the update engine (`engine/`, `lib/`), the WPF console (`console/`), the launcher (`launcher/`), 34 example application profiles (`profiles/`), the catalogue, examples and tests.
+This repository holds everything needed to run the tool: the update engine (`engine/`, `lib/`), the WPF console (`console/`), the launcher (`launcher/`), 34 example application profiles (`profiles/`), the catalogue, examples and tests. 
 
 **Third-party tools are included** in `engine/tools` so the tool works after a clone, with no extra download:
 
