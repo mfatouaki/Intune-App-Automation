@@ -1,6 +1,7 @@
 # Intune App Automation
 
 <img width="840" height="540" alt="image" src="https://github.com/user-attachments/assets/ba3c3d15-9849-4445-b162-4414a16807ab" />
+
 PowerShell and WPF tool that keeps third-party Win32 apps up to date in Microsoft Intune. It checks vendor sources for new versions, downloads and verifies the installer, packages it as a Win32 app and publishes it through Microsoft Graph with supersedence and your group assignments. Intune installs it on devices; there is no device agent.
 
 The catalogue is not fixed. The 34 included profiles are working examples. You add your own apps with **Import JSON** (one profile) or in bulk from an HTTPS API with `Import-CatalogueApi.ps1`. See [API-IMPORT.md](API-IMPORT.md) and [PROFILE-GUIDE.md](PROFILE-GUIDE.md).

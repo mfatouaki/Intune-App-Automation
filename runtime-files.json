@@ -336,6 +336,7 @@
                   "lib\\Console.Ui.ps1",
                   "lib\\Console.Workflow.ps1",
                   "lib\\Delivery.ps1",
-                  "lib\\Runner.ps1"
+                  "lib\\Runner.ps1",
+                  "lib\\TaskbarIdentity.cs"
               ]
 }

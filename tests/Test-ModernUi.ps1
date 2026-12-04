@@ -16,6 +16,8 @@ $document.apps=@($document.apps[0]);$document.apps[0].enabled=$false;$document.a
 $null=Save-ConsoleConfiguration $document $config ''
 $window=Initialize-ConsoleUi $root $config $data;$window.ShowActivated=$false;$window.Left=-10000;$window.Top=-10000;$window.Show();$window.UpdateLayout()
 Check ($script:Console.controls.TitleBar -is [Windows.Controls.Grid]) 'Separate product-name banner has been removed'
+Check ($null -ne $window.Icon -and $window.Icon.PixelWidth -gt 0) 'Window has the bundled product icon'
+Check ([IntuneAppAutomation.TaskbarIdentity]::Read() -eq 'IntuneAppAutomation.Desktop') 'Taskbar process uses the product identity instead of PowerShell'
 Check ($script:Console.controls.Tabs.TabStripPlacement -eq 'Left') 'Compact sidebar replaces the old tab strip'
 Check ($script:Console.controls.ApplicationsGrid.Columns[1].ActualWidth -ge 180) 'Application name column keeps a readable width'
 Check ($script:Console.controls.EditAppButton.IsEnabled -and -not $script:Console.controls.SourceCheckButton.IsEnabled) 'First application is selected automatically; processing requires an enabled app'
