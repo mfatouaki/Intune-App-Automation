@@ -8,12 +8,19 @@ The catalogue is not fixed. The 34 included profiles are working examples. You a
 
 ## About this repository
 
-This repository holds the readable source: the update engine (`engine/`, `lib/`), the WPF console (`console/`), the launcher (`launcher/`), 34 example application profiles (`profiles/`), the catalogue, examples and tests.
+This repository holds everything needed to run the tool: the update engine (`engine/`, `lib/`), the WPF console (`console/`), the launcher (`launcher/`), 34 example application profiles (`profiles/`), the catalogue, examples and tests.
 
-Not included, on purpose:
+**Third-party tools are included** in `engine/tools` so the tool works after a clone, with no extra download:
 
-- `IntuneAppAutomation.exe`: a binary built from `launcher/Program.cs`.
-- Third-party tools in `engine/tools`: PSAppDeployToolkit, the Microsoft Graph Authentication module and Microsoft's Win32 Content Prep Tool. They are not mine to redistribute. The exact versions and hashes the engine expects are in `engine/tools/dependencies.json`. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+| Tool | Version | Folder |
+| --- | --- | --- |
+| PSAppDeployToolkit | 4.1.8 | `engine/tools/PSADT` |
+| Microsoft.Graph.Authentication module | 2.25.0 | `engine/tools/PowerShellModules` |
+| Microsoft Win32 Content Prep Tool | 1.8.7 | `engine/tools/IntuneWinAppUtil.exe` |
+
+They belong to their authors and keep their own licenses. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Expected versions and SHA-256 hashes are in `engine/tools/dependencies.json`.
+
+Not included: `IntuneAppAutomation.exe`, a binary built from `launcher/Program.cs`.
 
 Connection values in `apps.json` are placeholders. The rest of this page is the application's own documentation.
 
