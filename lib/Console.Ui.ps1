@@ -395,6 +395,9 @@ function New-ConsoleAppEditor($Entry){
     return $window
 }
 function Initialize-ConsoleUi([string]$Root,[string]$Config,[string]$State){
+    # Give the WPF process its own taskbar identity rather than PowerShell's group.
+    if(-not ('IntuneAppAutomation.TaskbarIdentity' -as [type])){Add-Type -Path (Join-Path $Root 'lib\TaskbarIdentity.cs')}
+    [IntuneAppAutomation.TaskbarIdentity]::Apply()
     Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Xaml
     $xml=[IO.File]::ReadAllText((Join-Path $Root 'console\Portable.xaml'))
     $reader=[Xml.XmlReader]::Create([IO.StringReader]::new($xml))
