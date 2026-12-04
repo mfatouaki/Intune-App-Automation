@@ -1,5 +1,9 @@
 # Intune App Automation
 
+PowerShell and WPF tool that keeps third-party Win32 apps up to date in Microsoft Intune. It checks vendor sources for new versions, downloads and verifies the installer, packages it as a Win32 app and publishes it through Microsoft Graph with supersedence and your group assignments. Intune installs it on devices; there is no device agent.
+
+The catalogue is not fixed. The 34 included profiles are working examples. You add your own apps with **Import JSON** (one profile) or in bulk from an HTTPS API with `Import-CatalogueApi.ps1`. See [API-IMPORT.md](API-IMPORT.md) and [PROFILE-GUIDE.md](PROFILE-GUIDE.md).
+
 <img width="1120" height="760" alt="image" src="https://github.com/user-attachments/assets/52ee42bb-f1b5-40c1-b8bb-ccff0d6da451" />
 <br><sub>Console: apps, versions and one-click updates</sub>
 
@@ -8,10 +12,6 @@
 
 <img width="1007" height="710" alt="image" src="https://github.com/user-attachments/assets/ee9ffdf9-537a-4251-8779-443dda1f5369" />
 <br><sub>Intune: the app published and assigned by the tool</sub>
-
-PowerShell and WPF tool that keeps third-party Win32 apps up to date in Microsoft Intune. It checks vendor sources for new versions, downloads and verifies the installer, packages it as a Win32 app and publishes it through Microsoft Graph with supersedence and your group assignments. Intune installs it on devices; there is no device agent.
-
-The catalogue is not fixed. The 34 included profiles are working examples. You add your own apps with **Import JSON** (one profile) or in bulk from an HTTPS API with `Import-CatalogueApi.ps1`. See [API-IMPORT.md](API-IMPORT.md) and [PROFILE-GUIDE.md](PROFILE-GUIDE.md).
 
 ## About this repository
 
