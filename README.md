@@ -1,6 +1,6 @@
 # Intune App Automation
 
-> **Work in progress.** I am still developing this tool and it is not stable yet. Things can change or break. Test it in a lab before any production use.
+> **Status: under active development.** This project is not yet stable. Behavior and configuration may change between commits. Validate it in a test environment before any production use.
 
 PowerShell and WPF tool that keeps third-party Win32 apps up to date in Microsoft Intune. It checks vendor sources for new versions, downloads and verifies the installer, packages it as a Win32 app and publishes it through Microsoft Graph with supersedence and your group assignments. Intune installs it on devices; there is no device agent.
 
