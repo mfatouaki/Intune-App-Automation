@@ -1,6 +1,6 @@
 # Add an application once, automate future updates
 
-The console and scheduled worker use the same `apps.json`. Application profiles are data, not separate PowerShell scripts. The delivery's `profiles` folder contains 34 self-contained configured profiles exported from the enterprise catalogue. Configuration completeness does not certify every vendor's current installer.
+The console and scheduled worker use the same `apps.json`. Application profiles are data, not separate PowerShell scripts. The delivery's `profiles` folder contains 34 self-contained configured profiles exported from the catalogue. Configuration completeness does not certify every vendor's current installer.
 
 ## Add a known app
 
