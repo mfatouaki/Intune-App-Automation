@@ -20,7 +20,7 @@ This repository holds everything needed to run the tool: the update engine (`eng
 
 They belong to their authors and keep their own licenses. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Expected versions and SHA-256 hashes are in `engine/tools/dependencies.json`.
 
-Not included: `IntuneAppAutomation.exe`, a binary built from `launcher/Program.cs`.
+`IntuneAppAutomation.exe` (the launcher, built from `launcher/Program.cs`) is included. You can rebuild it with `launcher/Build-SingleExe.ps1`.
 
 Connection values in `apps.json` are placeholders. The rest of this page is the application's own documentation.
 
