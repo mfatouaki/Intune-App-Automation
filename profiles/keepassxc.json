@@ -1,0 +1,45 @@
+{
+    "id":  "keepassxc",
+    "name":  "KeePassXC",
+    "publisher":  "KeePassXC Team",
+    "enabled":  false,
+    "autoPublish":  false,
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "KeePassXCTeam.KeePassXC",
+                   "versionDiscovery":  "microsoftIndex"
+               },
+    "allowedDownloadHosts":  [
+                                 "github.com",
+                                 "release-assets.githubusercontent.com",
+                                 "objects.githubusercontent.com"
+                             ],
+    "trustedPublishers":  [
+                              "DroidMonkey Apps, LLC"
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallPath":  "",
+                         "uninstallArguments":  ""
+                     },
+    "detection":  {
+                      "type":  "file",
+                      "productCode":  "",
+                      "path":  "%ProgramFiles%\\KeePassXC\\KeePassXC.exe",
+                      "valueName":  ""
+                  },
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Hardware and security utilities",
+                      "status":  "configured",
+                      "reason":  "Existing packaging configuration; current source will be resolved and verified on each run.",
+                      "packageId":  "KeePassXCTeam.KeePassXC",
+                      "installerTested":  false,
+                      "metadataNote":  "Manifest not cached; retained existing configuration where available."
+                  }
+}

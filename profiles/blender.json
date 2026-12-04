@@ -1,0 +1,45 @@
+{
+    "id":  "blender",
+    "name":  "Blender",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Engineering and design",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "BlenderFoundation.Blender",
+                      "installerTested":  false,
+                      "version":  "5.3.0",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/b/BlenderFoundation/Blender/5.3.0/BlenderFoundation.Blender.installer.yaml",
+                      "publisherUrl":  "",
+                      "installerType":  "wix",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.749956+00:00"
+                  },
+    "publisher":  "Blender Foundation",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "BlenderFoundation.Blender",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  ""
+               },
+    "allowedDownloadHosts":  [
+                                 "download.blender.org"
+                             ],
+    "trustedPublishers":  [
+                              "Blender Foundation"
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallArguments":  "/qn /norestart"
+                     },
+    "detection":  {
+                      "type":  "msi",
+                      "productCode":  "auto"
+                  }
+}

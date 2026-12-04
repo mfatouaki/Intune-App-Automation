@@ -1,0 +1,26 @@
+{
+  "id": "vendor-exe",
+  "enabled": false,
+  "autoPublish": false,
+  "name": "Your application",
+  "publisher": "Vendor shown in Intune",
+  "context": "system",
+  "source": {
+    "type": "json",
+    "url": "https://vendor.example.invalid/updates.json",
+    "versionField": "version",
+    "urlField": "url",
+    "hashField": "sha256"
+  },
+  "allowedDownloadHosts": ["vendor.example.invalid"],
+  "trustedPublishers": ["Exact Authenticode certificate publisher"],
+  "installation": {
+    "type": "exe",
+    "arguments": "REPLACE_WITH_VENDOR_SILENT_ARGUMENTS",
+    "uninstallPath": "%ProgramFiles%\\YourApp\\uninstall.exe",
+    "uninstallArguments": "REPLACE_WITH_VENDOR_UNINSTALL_ARGUMENTS"
+  },
+  "detection": {"type": "file", "path": "%ProgramFiles%\\YourApp\\YourApp.exe"},
+  "intuneAppId": "",
+  "groups": []
+}

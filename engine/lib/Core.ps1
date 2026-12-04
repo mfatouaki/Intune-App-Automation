@@ -1,0 +1,243 @@
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Legacy.Templates.ps1')
+. (Join-Path $PSScriptRoot 'Sources.ps1')
+. (Join-Path $PSScriptRoot 'Readiness.ps1')
+. (Join-Path $PSScriptRoot 'Deployments.ps1')
+. (Join-Path $PSScriptRoot 'Credentials.ps1')
+. (Join-Path $PSScriptRoot 'Recovery.ps1')
+. (Join-Path $PSScriptRoot 'Templates.Registry.ps1')
+. (Join-Path $PSScriptRoot 'Templates.Json.ps1')
+. (Join-Path $PSScriptRoot 'ApprovedCatalogue.ps1')
+
+function Initialize-AF([string]$Root, [string]$DataDirectory = '') {
+    $script:AFRoot = Assert-AppForgePlainPath $Root -Directory
+    $script:AppForgeWorkspace = $script:AFRoot
+    if (-not $DataDirectory) { $DataDirectory = Join-Path $script:AFRoot 'data' }
+    $script:AppForgeRoot = Assert-AppForgePlainPath $DataDirectory
+    $script:AppForgeCancellationPath = Join-Path $script:AppForgeRoot 'cancel.flag'
+    $null = New-Item -ItemType Directory -Path $script:AppForgeRoot -Force
+    $script:AFDatabase = Join-Path $script:AppForgeRoot 'state.sqlite'
+    if (-not ('AppForgeGui.Sqlite' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'Sqlite.cs') }
+    [AppForgeGui.Sqlite]::Initialize($script:AFDatabase,[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'schema.sql')))
+    $schema = Invoke-AFDb 'SELECT version FROM schema_info' @{}
+    if ($schema.Rows.Count -ne 1 -or $schema.Rows[0]['version'] -ne 1) { throw 'Unsupported SQLite schema version.' }
+    $script:AFConfigPath = Join-Path $script:AppForgeRoot 'configuration.json'
+    if (-not (Test-Path -LiteralPath $script:AFConfigPath)) {
+        $seed=Join-Path $script:AFRoot 'catalogue\configured-apps.json'
+        if(-not (Test-Path -LiteralPath $seed -PathType Leaf)){$seed=Join-Path $script:AFRoot 'catalogue\apps.json'}
+        $catalogue = [IO.File]::ReadAllText($seed) | ConvertFrom-Json
+        $catalogue.apps=Select-AFApprovedBundledProfiles $catalogue.apps
+        Write-AppForgeJSON $script:AFConfigPath @{ schemaVersion = 1; revision = 0; instanceId = [Guid]::NewGuid().ToString('N'); apps = @($catalogue.apps); connection = @{ tenantId = ''; clientId = ''; certificateThumbprint = '' }; tools = @{ intuneWinAppUtil = ''; expectedIntuneToolSha256 = ''; toolkitTemplate = ''; expectedToolkitHash = '' }; scheduler = @{ enabled = $false; intervalMinutes = 360; serviceAccount = ''; taskName = '' } }
+    }
+}
+function Invoke-AFDb([string]$Sql, [hashtable]$Parameters = @{}) { return [AppForgeGui.Sqlite]::Run($script:AFDatabase,$Sql,$Parameters) }
+function New-AFDbOperation([string]$Sql, [hashtable]$Parameters, [int]$RequiredChanges = -1) {
+    $op = [AppForgeGui.DbOperation]::new(); $op.Sql = $Sql; $op.Parameters = $Parameters; $op.RequiredChanges = $RequiredChanges; return $op
+}
+function Get-AFActor { return [Security.Principal.WindowsIdentity]::GetCurrent().Name }
+function New-AFAuditOperation([string]$Action, [string]$Subject, [string]$Message) {
+    return New-AFDbOperation 'INSERT INTO audit(at,actor,action,subject,message) VALUES(@at,@actor,@action,@subject,@message)' @{ at = [DateTime]::UtcNow.ToString('o'); actor = Get-AFActor; action = $Action; subject = $Subject; message = $Message }
+}
+function Write-AFAudit([string]$Action, [string]$Subject, [string]$Message) {
+    [AppForgeGui.Sqlite]::Batch($script:AFDatabase,@((New-AFAuditOperation $Action $Subject $Message)))
+}
+function Get-AFRows([string]$Sql, [hashtable]$Parameters = @{}) { return ,@((Invoke-AFDb $Sql $Parameters).Rows.ToArray()) }
+function Get-AFConfig { return Read-AppForgeJSON $script:AFConfigPath }
+function Save-AFConfig($Config, [int]$ExpectedRevision) {
+    $engineLock = Enter-AFEngine
+    try {
+    $lock = [IO.File]::Open((Join-Path $script:AppForgeRoot '.config.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    try {
+        $previous = Get-AFConfig
+        if ($previous.revision -ne $ExpectedRevision) { throw 'Configuration changed elsewhere: refresh before saving.' }
+        if ($Config.apps.Count -gt 2000) { throw 'Maximum 2000 application configurations.' }
+        $ids = @{}
+        $normalized = foreach ($app in @($Config.apps)) {
+            $item = Convert-AFApp $app
+            if ($ids.ContainsKey($item.id)) { throw 'Duplicate application ID.' }
+            $ids[$item.id] = $true; $item
+        }
+        $Config.apps = @($normalized); $Config.revision = $previous.revision + 1
+        Write-AppForgeJSON $script:AFConfigPath $Config
+        Write-AFAudit 'configuration-saved' '' ('Revision ' + $Config.revision)
+        return $Config
+    } finally { $lock.Dispose() }
+    } finally { $engineLock.Dispose() }
+}
+function Convert-AFApp($Raw) {
+    $discovery=[string](Get-AppForgeProperty $Raw 'versionDiscovery' '')
+    if($discovery -notin @('','microsoftIndex')){throw 'Invalid version discovery method.'}
+    $registryName=[string](Get-AppForgeProperty $Raw 'registryDisplayName' '')
+    $registryArgs=[string](Get-AppForgeProperty $Raw 'registryUninstallArgs' '')
+    if($registryName){
+        if($Raw.installerType -ne 'exe' -or $Raw.detectionType -ne 'registry' -or $registryName.Length -gt 240 -or -not $registryName.StartsWith('^') -or -not $registryName.EndsWith('$') -or $registryName -match '[\r\n]' -or $registryArgs -notin @('/S','/VERYSILENT /SUPPRESSMSGBOXES /NORESTART')){throw 'Invalid built-in registry detection/uninstall profile.'}
+        $null=[regex]::new($registryName,[Text.RegularExpressions.RegexOptions]::IgnoreCase,[TimeSpan]::FromSeconds(1))
+    }
+    $rawCopy = $Raw | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+    $scriptDetection = $rawCopy.detectionType -eq 'script'
+    if ($scriptDetection) { $rawCopy.detectionType = 'file'; $rawCopy.detectionPath = '%ProgramFiles%\AppForge-placeholder.exe' }
+    # Explicit PSADT opt-in, not the legacy default.
+    if ($null -eq $rawCopy.PSObject.Properties['usePsadt']) { $rawCopy | Add-Member -NotePropertyName usePsadt -NotePropertyValue $false }
+    $normalized = Convert-AppForgeRecipe $rawCopy $null
+    if ($scriptDetection) { $normalized.detectionType = 'script'; $normalized.detectionPath = [string](Get-AppForgeProperty $Raw 'detectionPath' '') }
+    foreach ($field in @('trustedPublishers','detectionScriptPath','detectionScriptSha256','pilotGroupId','intent','supersededAppId','uninstallPrevious','selected','versionPattern')) {
+        $default = if ($field -eq 'trustedPublishers') { @() } elseif ($field -in @('uninstallPrevious','selected')) { $false } elseif ($field -eq 'intent') { 'required' } else { '' }
+        $normalized | Add-Member -NotePropertyName $field -NotePropertyValue (Get-AppForgeProperty $Raw $field $default) -Force
+    }
+    $normalized.trustedPublishers = @($normalized.trustedPublishers | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($normalized.trustedPublishers.Count -gt 20 -or @($normalized.trustedPublishers | Where-Object { $_.Length -gt 300 -or $_ -match '[\x00-\x1f*?]' }).Count) { throw 'Authenticode publishers require exact names without wildcards.' }
+    if ($normalized.intent -notin @('required','available','uninstall')) { throw 'Invalid Intune assignment intent.' }
+    foreach ($id in @($normalized.pilotGroupId,$normalized.supersededAppId)) { if ($id -and $id -notmatch '^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$') { throw 'Invalid Intune app or group GUID.' } }
+    if ($scriptDetection -and ($normalized.detectionScriptPath -notmatch '^[a-zA-Z]:\\.+\.ps1$' -or $normalized.detectionScriptSha256 -notmatch '^[a-fA-F0-9]{64}$')) { throw 'Detection script requires a .ps1 path and an approved SHA-256.' }
+    $normalized.selected = $normalized.selected -eq $true; $normalized.uninstallPrevious = $normalized.uninstallPrevious -eq $true
+    $mode=[string](Get-AppForgeProperty $Raw 'psadtDeployMode' 'Silent')
+    if($mode -notin @('Silent','Interactive','NonInteractive','Auto')){throw 'Invalid PSADT deployment mode.'}
+    if($mode -ne 'Silent'){$normalized|Add-Member -NotePropertyName psadtDeployMode -NotePropertyValue $mode -Force}
+    $normalized | Add-Member -NotePropertyName runAsAccount -NotePropertyValue (Get-AFRunAsAccount $Raw) -Force
+    # Preserve absence on legacy profiles; an explicit empty list must not fall
+    # back to a previously configured pilot GUID.
+    if ($null -ne $rawCopy.PSObject.Properties['assignments']) {
+        $normalized | Add-Member -NotePropertyName assignments -NotePropertyValue (Get-AFAssignments $Raw) -Force
+    }
+    $null=Get-AFAssignments $normalized
+    $restart=[string](Get-AppForgeProperty $Raw 'restartBehavior' 'basedOnReturnCode')
+    if ($restart -notin @('basedOnReturnCode','allow','force','suppress')) { throw 'Invalid Intune restart behavior.' }
+    $normalized | Add-Member -NotePropertyName restartBehavior -NotePropertyValue $restart -Force
+    if ($normalized.versionPattern) {
+        if ($normalized.versionPattern.Length -gt 200) { throw 'Version pattern exceeds the length limit.' }
+        $regex = [regex]::new($normalized.versionPattern, [Text.RegularExpressions.RegexOptions]::None, [TimeSpan]::FromSeconds(1))
+        if ($regex.GetGroupNames() -notcontains 'version') { throw 'Version pattern requires a named (?<version>...) group.' }
+    }
+    if($discovery){$normalized|Add-Member -NotePropertyName versionDiscovery -NotePropertyValue $discovery -Force}
+    if($registryName){$normalized|Add-Member -NotePropertyName registryDisplayName -NotePropertyValue $registryName -Force;$normalized|Add-Member -NotePropertyName registryUninstallArgs -NotePropertyValue $registryArgs -Force}
+    $itemsPath=[string](Get-AppForgeProperty $Raw 'itemsPath' '')
+    if($itemsPath -and $itemsPath -notmatch '^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$'){throw 'JSON collection path must use simple dotted field names.'}
+    $selection=Get-AppForgeProperty $Raw 'sourceSelection' $null
+    if($selection -is [hashtable]){$selection=[pscustomobject]$selection}
+    if($selection){
+        $properties=@($selection.PSObject.Properties)
+        if($properties.Count -gt 12 -or @($properties|Where-Object {$_.Name -notmatch '^[A-Za-z0-9_]+$' -or $_.Value -isnot [string] -or $_.Value.Length -gt 200}).Count){throw 'JSON installer filters require at most twelve exact string fields.'}
+    }
+    if($itemsPath -or $selection){
+        if($normalized.sourceType -ne 'json'){throw 'JSON collection selection requires a JSON source.'}
+        $normalized|Add-Member itemsPath $itemsPath -Force
+        $normalized|Add-Member sourceSelection $selection -Force
+    }
+    $fallbacks=Get-AppForgeProperty $Raw 'fallbackSources' @()
+    $fallbacks=@($fallbacks)
+    if($fallbacks.Count -gt 3){throw 'Maximum three explicitly configured alternate sources.'}
+    if($fallbacks.Count){
+        $checkedFallbacks=[Collections.Generic.List[object]]::new()
+        $allowed=@('sourceType','packageId','repository','assetPattern','versionPattern','sourceURL','versionPath','urlPath','hashPath','downloadTemplate','downloadURL','expectedInstallerSha256','versionDiscovery','installerLocale','itemsPath','sourceSelection')
+        foreach($fallback in $fallbacks){
+            if($fallback -is [hashtable]){$fallback=[pscustomobject]$fallback}
+            if(-not @($fallback.PSObject.Properties).Count -or @($fallback.PSObject.Properties|Where-Object {$_.Name -notin $allowed}).Count){throw 'Alternate sources cannot change commands, identity, trust rules, context or deployment settings.'}
+            $candidate=$normalized|ConvertTo-Json -Depth 25|ConvertFrom-Json;$candidate.PSObject.Properties.Remove('fallbackSources')
+            foreach($property in $fallback.PSObject.Properties){$candidate|Add-Member -NotePropertyName $property.Name -NotePropertyValue $property.Value -Force}
+            $null=Convert-AFApp $candidate
+            $checkedFallbacks.Add($fallback)
+        }
+        $normalized|Add-Member -NotePropertyName fallbackSources -NotePropertyValue @($checkedFallbacks.ToArray()) -Force
+    }
+    return $normalized
+}
+function Get-AFApp([string]$Id) {
+    $matches = @((Get-AFConfig).apps | Where-Object { $_.id -ceq $Id })
+    if ($matches.Count -ne 1) { throw 'Application missing or duplicated.' }
+    return Convert-AFApp $matches[0]
+}
+function Get-AFHash([string]$Text) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($algorithm.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))).Replace('-','').ToLowerInvariant() } finally { $algorithm.Dispose() }
+}
+function Get-AFAppHash($App) {
+    $copy = $App | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+    foreach ($name in @('selected','reviewed','reviewedAt','monitored','suspended','updatePolicy')) { $copy.PSObject.Properties.Remove($name) }
+    # Preserve hashes of legacy configurations using the existing default.
+    if ((Get-AppForgeProperty $copy 'restartBehavior' 'basedOnReturnCode') -eq 'basedOnReturnCode') { $copy.PSObject.Properties.Remove('restartBehavior') }
+    if ((Get-AFRunAsAccount $copy) -eq 'system') {$copy.PSObject.Properties.Remove('runAsAccount')}
+    return Get-AFHash ((Convert-AppForgeCanonicalValue $copy) | ConvertTo-Json -Depth 25 -Compress)
+}
+# Installer hosts are always explicitly configured: never approve a domain from an arbitrary URL.
+function Get-AppForgeAllowedHosts($Recipe) {
+    return @(([string]$Recipe.downloadHosts).Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
+}
+function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode='') {
+    $copy = $App | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+    if ($copy.detectionType -eq 'msi' -and $copy.productCode -ceq 'auto') {
+        if ($ResolvedMsiProductCode -notmatch '^\{[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\}$') { throw 'Automatic MSI detection requires the verified installer Product Code.' }
+        $copy.productCode=$ResolvedMsiProductCode
+    }
+    if ($copy.detectionType -eq 'script') { $copy.detectionType = 'file'; $copy.detectionPath = '%ProgramFiles%\AppForge-placeholder.exe' }
+    $templates = New-AppForgeTemplates $copy
+    if($App.detectionType -eq 'file'){
+        # Some applications expose display text such as "Release 0.85" instead
+        # of a numeric ProductVersion. Use the numeric Windows version resource
+        # only when neither ProductVersion nor FileVersion can be compared.
+        $readVersion=@'
+$versionInfo = (Get-Item -LiteralPath $path).VersionInfo
+$installed = $versionInfo.ProductVersion
+if ($installed -notmatch '^\s*\d+(?:\.\d+){0,3}(?:\s|$)') { $installed = $versionInfo.FileVersion }
+if ($installed -notmatch '^\s*\d+(?:\.\d+){0,3}(?:\s|$)') {
+    $numeric = @($versionInfo.FileMajorPart,$versionInfo.FileMinorPart,$versionInfo.FileBuildPart,$versionInfo.FilePrivatePart)
+    if (@($numeric | Where-Object { $_ -ne 0 }).Count -eq 0) { exit 1 }
+    $installed = $numeric -join '.'
+}
+'@
+        $templates['Detect-App.ps1']=$templates['Detect-App.ps1'].Replace('$installed = (Get-Item -LiteralPath $path).VersionInfo.ProductVersion',$readVersion)
+    }
+    if ($App.detectionType -eq 'script') {
+        $path = Assert-AppForgePlainPath $App.detectionScriptPath
+        if ((Get-Item -LiteralPath $path).Length -gt 1048576 -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $App.detectionScriptSha256) { throw 'Detection script changed or exceeds the size limit.' }
+        $text = [IO.File]::ReadAllText($path)
+        if (-not $text.Contains('__APPFORGE_VERSION__')) { throw 'Custom detection: include __APPFORGE_VERSION__; output text and exit 0 when detected, otherwise exit 1.' }
+        $tokens = $null; $errors = $null
+        $null = [Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors)
+        if ($errors.Count) { throw 'Invalid detection script.' }
+        $templates['Detect-App.ps1'] = $text
+    }
+    if(Get-AppForgeProperty $App 'registryDisplayName' ''){
+        $registryTemplates=New-AFRegistryTemplates $App;foreach($key in $registryTemplates.Keys){$templates[$key]=$registryTemplates[$key]}
+        if($App.usePsadt){
+            $old='Start-ADTProcess -FilePath ([Environment]::ExpandEnvironmentVariables('+(Convert-AppForgeLiteral $copy.uninstallPath)+')) -ArgumentList '+(Convert-AppForgeLiteral $copy.uninstallArgs)
+            $new='Start-ADTProcess -FilePath (Join-Path $env:SystemRoot ''System32\WindowsPowerShell\v1.0\powershell.exe'') -ArgumentList (''-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'' + (Join-Path $PSScriptRoot ''Uninstall-Vendor.ps1'') + ''"'')'
+            if(-not $templates['Invoke-AppDeployToolkit.ps1'].Contains($old)){throw 'PSADT vendor uninstall template could not be bound.'}
+            $templates['Invoke-AppDeployToolkit.ps1']=$templates['Invoke-AppDeployToolkit.ps1'].Replace($old,$new)
+        }else{$templates['Uninstall-AppForge.cmd']='@echo off'+"`r`n"+'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0Uninstall-Vendor.ps1"'+"`r`n"+'exit /b %errorlevel%'}
+    }
+    $result = @{}
+    foreach ($key in $templates.Keys) {
+        $text = ([string]$templates[$key]).Replace('__APPFORGE_VERSION__',$Version)
+        # New packages use the current product branding. Existing immutable
+        # releases retain their own launchers and are supported by content reading.
+        $name=$key.Replace('Install-AppForge.cmd','Install-Application.cmd').Replace('Uninstall-AppForge.cmd','Uninstall-Application.cmd')
+        $text=$text.Replace('Install-AppForge.cmd','Install-Application.cmd').Replace('Uninstall-AppForge.cmd','Uninstall-Application.cmd').Replace("AppScriptAuthor = 'AppForge'","AppScriptAuthor = 'Mehdi FATOUAKI'")
+        if ($key -like '*.cmd') { $text = $text.Replace('@echo off',"@echo off`r`nsetlocal DisableDelayedExpansion") }
+        $result[$name] = $text
+    }
+    if($App.usePsadt){
+        $mode=[string](Get-AppForgeProperty $App 'psadtDeployMode' 'Silent')
+        $result['intune-settings.json']=$result['intune-settings.json'].Replace('-DeployMode Silent','-DeployMode '+$mode)
+        $result=New-AFJsonPsadtTemplates $App $Version $result
+    }
+    return $result
+}
+function Enter-AFEngine {
+    return [IO.File]::Open((Join-Path $script:AppForgeRoot '.engine.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+}
+function New-AFJob([string]$AppId, [string]$Kind, [string]$RetryOf = '') {
+    $id = [Guid]::NewGuid().ToString('N')
+    [AppForgeGui.Sqlite]::Batch($script:AFDatabase,@(
+        (New-AFDbOperation "INSERT INTO jobs(id,app_id,kind,status,stage,message,started_at,retry_of) VALUES(@id,@app,@kind,'running','starting','',@at,@retry)" @{ id = $id; app = $AppId; kind = $Kind; at = [DateTime]::UtcNow.ToString('o'); retry = $(if ($RetryOf) { $RetryOf } else { $null }) }),
+        (New-AFAuditOperation 'job-started' $id $Kind)))
+    return $id
+}
+function Set-AFJob([string]$Id,[string]$Status,[string]$Stage,[string]$Message,[string]$ReleaseId = '') {
+    $null = Invoke-AFDb 'UPDATE jobs SET status=@status,stage=@stage,message=@message,release_id=@release,finished_at=@at WHERE id=@id' @{ id = $Id; status = $Status; stage = $Stage; message = $Message; release = $ReleaseId; at = $(if ($Status -eq 'running') { $null } else { [DateTime]::UtcNow.ToString('o') }) }
+}
+function Repair-AFInterruptedJobs {
+    $lock = Enter-AFEngine
+    try {
+        $null = Invoke-AFDb "UPDATE jobs SET status=CASE WHEN kind='publish' THEN 'uncertain' ELSE 'interrupted' END,stage='interrupted',message='Process interrupted; reconcile publication before resuming.',finished_at=@at WHERE status='running'" @{ at = [DateTime]::UtcNow.ToString('o') }
+    } finally { $lock.Dispose() }
+}

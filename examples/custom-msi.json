@@ -1,0 +1,20 @@
+{
+  "id": "internal-msi",
+  "enabled": false,
+  "autoPublish": false,
+  "name": "Your application",
+  "publisher": "Vendor shown in Intune",
+  "source": {
+    "type": "json",
+    "url": "https://vendor.example.invalid/updates.json",
+    "versionField": "version",
+    "urlField": "url",
+    "hashField": "sha256"
+  },
+  "allowedDownloadHosts": ["vendor.example.invalid"],
+  "trustedPublishers": ["Exact Authenticode certificate publisher"],
+  "installation": {"type": "msi", "arguments": "/qn /norestart"},
+  "detection": {"type": "msi", "productCode": "auto"},
+  "intuneAppId": "",
+  "groups": []
+}

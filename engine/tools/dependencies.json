@@ -1,0 +1,11 @@
+{
+    "psadtVersion":  "4.1.8",
+    "intuneToolVersion":  "1.8.7",
+    "toolkitHash":  "ff4a7cb889a116fceded2d29a253df15d5143aa4eb285c62a2df5da00629410b",
+    "graphArchiveSha256":  "c9596cd06539ea898d8f0bc3569bdd2fdbab931390fc5747548cfed75b10cc9d",
+    "psadtArchiveSha256":  "50cb8d32973fc7648060a48cad63912ecb5caca5a70754f37e83aa06bd380283",
+    "graphVersion":  "2.25.0",
+    "provenance":  "Official HTTPS release/repository/PSGallery; PSADT checked against published release digest; Microsoft packager Authenticode verified. Graph archive hash pinned from HTTPS retrieval, not an independent signature certification.",
+    "intuneToolSha256":  "c1ba45b5cb939e84af064bb7ff4b38fb3dfe33c8dc1078fd9b157672eae671f6",
+    "preparedAt":  "2026-11-19T13:18:42.6543859Z"
+}
