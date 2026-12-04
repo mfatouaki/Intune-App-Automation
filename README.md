@@ -27,7 +27,9 @@ This repository holds everything needed to run the tool: the update engine (`eng
 | Microsoft.Graph.Authentication module | 2.25.0 | `engine/tools/PowerShellModules` |
 | Microsoft Win32 Content Prep Tool | 1.8.7 | `engine/tools/IntuneWinAppUtil.exe` |
 
-They belong to their authors and keep their own licenses. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Expected versions and SHA-256 hashes are in `engine/tools/dependencies.json`.
+They belong to their authors and keep their own licenses. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+The code written for this project is under the [MIT License](LICENSE). The MIT License does not cover the third-party tools above. Expected versions and SHA-256 hashes are in `engine/tools/dependencies.json`.
 
 `IntuneAppAutomation.exe` (the launcher, built from `launcher/Program.cs`) is included. You can rebuild it with `launcher/Build-SingleExe.ps1`.
 
