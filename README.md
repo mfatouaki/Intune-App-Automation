@@ -1,4 +1,4 @@
-# Intune App Automation
+# Intune App Automation (Preview)
 
 > **Status: under active development.** This project is not yet stable. Behavior and configuration may change between commits. Validate it in a test environment before any production use.
 
