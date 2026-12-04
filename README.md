@@ -2,9 +2,11 @@
 
 PowerShell and WPF tool that keeps third-party Win32 apps up to date in Microsoft Intune. It checks vendor sources for new versions, downloads and verifies the installer, packages it as a Win32 app and publishes it through Microsoft Graph with supersedence and your group assignments. Intune installs it on devices; there is no device agent.
 
+The catalogue is not fixed. The 34 included profiles are working examples. You add your own apps with **Import JSON** (one profile) or in bulk from an HTTPS API with `Import-CatalogueApi.ps1`. See [API-IMPORT.md](API-IMPORT.md) and [PROFILE-GUIDE.md](PROFILE-GUIDE.md).
+
 ## About this repository
 
-This repository holds the readable source: the update engine (`engine/`, `lib/`), the WPF console (`console/`), the launcher (`launcher/`), 34 application profiles (`profiles/`), the catalogue, examples and tests.
+This repository holds the readable source: the update engine (`engine/`, `lib/`), the WPF console (`console/`), the launcher (`launcher/`), 34 example application profiles (`profiles/`), the catalogue, examples and tests.
 
 Not included, on purpose:
 
