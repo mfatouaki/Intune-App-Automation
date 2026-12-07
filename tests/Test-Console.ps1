@@ -1,4 +1,4 @@
-# Offline console tests. Run with Windows PowerShell -STA.
+﻿# Offline console tests. Run with Windows PowerShell -STA.
 [CmdletBinding()]
 param()
 $ErrorActionPreference='Stop'
@@ -39,18 +39,18 @@ Check ($script:Console.controls.SecretPanel.Visibility -eq 'Visible' -and $scrip
 $script:Console.controls.AuthenticationBox.SelectedIndex=0
 Check ($script:Console.controls.CertificatePanel.Visibility -eq 'Visible') 'Certificate fields appear when selected'
 $window.ShowActivated=$false;$window.Left=-10000;$window.Top=-10000;$window.Show()
-$editorWindow=New-ConsoleAppEditor $null
-$script:Editor.fields.profile.SelectedItem='vscode-user'
-Check ((Get-ConsoleEditorValue 'context') -ceq 'user') 'Selecting a user-context profile automatically selects user installation'
-$script:Editor.fields.profile.SelectedItem='notepad-plus-plus'
+$allEntries=Get-ConsoleCatalogue $root
+$chosen=@($allEntries|Where-Object id -eq 'notepad')[0]
+$editorWindow=New-ConsoleAppEditor $chosen
+Check (-not $script:Editor.fields.ContainsKey('profile')) 'Editor uses editable JSON settings without a profile dropdown'
 $script:Editor.fields.id.Text='notepad-plus-plus'
 $script:Editor.enabled.IsChecked=$true
 $script:Editor.addGroup.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
 $script:Editor.groups[0].id='33333333-4444-5555-6666-777777777777'
 $script:Editor.groups[0].intent='available'
-Check (-not $script:Editor.fields.installArgs.IsEnabled) 'Bundled profile uses its existing packaging settings'
+Check ($script:Editor.fields.installArgs.IsEnabled) 'Catalogue packaging settings remain editable'
 $entry=Read-ConsoleEditorEntry
-Check ($entry.profile -ceq 'notepad-plus-plus' -and $entry.groups[0].intent -ceq 'available') 'Editor produces a valid profile plus group assignment'
+Check ($entry.id -ceq 'notepad-plus-plus' -and $entry.source.type -eq 'github' -and $entry.groups[0].intent -ceq 'available') 'Editor produces a valid profile plus group assignment'
 # Exercise the actual Save button inside a modal WPF dialog.
 $script:dialogError=$null
 $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(100)
@@ -61,7 +61,7 @@ $timer.Add_Tick({
 })
 $editorWindow.Left=-10000;$editorWindow.Top=-10000;$editorWindow.WindowStartupLocation='Manual';$timer.Start();$null=$editorWindow.ShowDialog()
 if($script:dialogError){throw $script:dialogError}
-Check ((Read-UpdateConfiguration $config).apps[0].profile -ceq 'notepad-plus-plus') 'Actual editor Save click persists configuration'
+Check ((Read-UpdateConfiguration $config).apps[0].id -ceq 'notepad-plus-plus') 'Actual editor Save click persists configuration'
 Check ($script:Console.controls.ApplicationsGrid.Items.Count -eq 1) 'Main grid refreshes after saving an app'
 $custom=Get-Content (Join-Path $root 'examples\custom-msi.json') -Raw|ConvertFrom-Json
 $editorWindow=New-ConsoleAppEditor $custom

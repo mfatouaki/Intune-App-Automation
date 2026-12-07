@@ -1,4 +1,4 @@
-# Offline orchestration tests with real JSON/configuration/SQLite state.
+﻿# Offline orchestration tests with real JSON/configuration/SQLite state.
 # Only source/package/Graph transports are replaced by inert fixtures.
 [CmdletBinding()]
 param()
@@ -57,7 +57,15 @@ $script:remoteVersion='1.0.0';$result=Invoke-SimpleUpdateCycle $document Prepare
 Check ($result[0].status -ceq 'Prepared' -and $script:prepared -eq 1 -and $script:published -eq 0 -and $script:approved -eq 0) 'Prepare packages a newer version without authorizing or writing to Intune'
 $result=Invoke-SimpleUpdateCycle $document Publish
 Check ($result[0].status -ceq 'Prepared' -and $script:published -eq 0) 'Publish mode alone cannot override autoPublish=false'
+$script:retentionCalls=0;$script:retentionFail=$false
+function Invoke-AFConfiguredIntuneRetention($App){
+ if(-not (Get-AppForgeProperty (Get-AppForgeProperty $App 'intuneRetention' $null) 'enabled' $false)){return @{removed=0;protected=0}}
+ $script:retentionCalls++;if($script:retentionFail){throw 'Fixture retention uncertainty'};return @{removed=1;protected=2}
+}
+$document.apps[0]|Add-Member intuneRetention @{enabled=$true;keepVersions=4} -Force
+$null=Set-UpdateEngineConfiguration $document
 $document.apps[0].autoPublish=$true;$result=Invoke-SimpleUpdateCycle $document Publish
+Check ($script:retentionCalls -eq 1 -and $result[0].detail.Contains('Intune retention: 1 removed, 2 protected') -and (Get-AFApp 'notepad-plus-plus').intuneRetention.keepVersions -eq 4) 'Successful publication runs opt-in retention with saved policy and reports protected versions'
 Check ($result[0].status -ceq 'Published' -and $script:published -eq 1 -and $script:approved -eq 1) 'Publish requires both explicit mode and per-app authorization'
 $before=$script:requests;$result=Invoke-SimpleUpdateCycle $document Check -SourceOnly
 Check ($result[0].status -ceq 'Source checked' -and $script:requests -eq $before) 'SourceOnly check never queries Intune'
@@ -73,7 +81,8 @@ $at=[DateTime]::UtcNow.ToString('o');$release='baseline-fixture';$newId='5555555
 $null=Invoke-AFDb 'INSERT INTO releases(id,app_id,version,package_sha256,installer_sha256,detection_sha256,configuration_sha256,metadata_sha256,directory,metadata,created_at) VALUES(@id,@app,@version,@hash,@hash,@hash,@hash,@hash,@dir,@json,@at)' @{id=$release;app='notepad-plus-plus';version='1.0.0';hash=('a'*64);dir=$data;json='{}';at=$at}
 $null=Invoke-AFDb 'INSERT INTO approvals(id,release_id,metadata_sha256,approved_by,approved_at,reason) VALUES(@id,@release,@hash,@actor,@at,@reason)' @{id='fixture-approval';release=$release;hash=('a'*64);actor='offline-test';at=$at;reason='Inert test fixture'}
 $null=Invoke-AFDb "INSERT INTO publications(id,release_id,approval_id,tenant_id,marker,phase,app_id,pilot_group_id,intent,started_at,completed_at,message) VALUES(@id,@release,@approval,@tenant,@marker,'published-pilot',@app,'','required',@at,@at,'fixture')" @{id='publication-fixture';release=$release;approval='fixture-approval';tenant=$document.connection.tenantId;marker=$script:marker;app=$newId;at=$at}
-$script:remoteId=$newId;$result=Invoke-SimpleUpdateCycle $document Publish
+$script:retentionFail=$true;$script:remoteId=$newId;$result=Invoke-SimpleUpdateCycle $document Publish
+Check ($result[0].status -eq 'Published' -and $result[0].detail.Contains('Intune cleanup deferred')) 'Cleanup uncertainty does not misreport a confirmed publication as failed'
 Check ((Get-AFApp 'notepad-plus-plus').supersededAppId -ceq $newId -and $result[0].status -ceq 'Published') 'Next update targets newest tracked Intune app instead of the initial imported ID'
 $null=Invoke-AFDb "UPDATE publications SET phase='create-requested' WHERE id='publication-fixture'" @{}
 $before=$script:published;$result=Invoke-SimpleUpdateCycle $document Publish

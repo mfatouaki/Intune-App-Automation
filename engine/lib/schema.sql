@@ -63,3 +63,10 @@ CREATE TABLE IF NOT EXISTS update_failures(
  app_id TEXT PRIMARY KEY, configuration_sha256 TEXT NOT NULL, failure_count INTEGER NOT NULL,
  category TEXT NOT NULL, next_action TEXT NOT NULL, next_attempt_at TEXT NOT NULL,
  detail TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS intune_retention_actions(
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, local_app_id TEXT NOT NULL,
+ state TEXT NOT NULL, plan TEXT NOT NULL, requested_at TEXT NOT NULL,
+ completed_at TEXT, message TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS intune_archives(
+ tenant_id TEXT NOT NULL, app_id TEXT NOT NULL, release_id TEXT NOT NULL,
+ action_id TEXT NOT NULL, deleted_at TEXT NOT NULL, PRIMARY KEY(tenant_id,app_id));

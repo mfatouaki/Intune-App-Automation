@@ -1,6 +1,7 @@
-. (Join-Path $PSScriptRoot 'Intune.Content.ps1')
+﻿. (Join-Path $PSScriptRoot 'Intune.Content.ps1')
 . (Join-Path $PSScriptRoot 'Intune.Reports.ps1')
 . (Join-Path $PSScriptRoot 'Intune.Relationships.ps1')
+. (Join-Path $PSScriptRoot 'Intune.Retention.ps1')
 function Import-AFGraphModule {
     $modules = Join-Path $script:AFRoot 'tools\PowerShellModules'
     if (Test-Path -LiteralPath $modules) { $env:PSModulePath = $modules + ';' + $env:PSModulePath }
@@ -127,7 +128,12 @@ function New-AFIntuneBody($Release,[string]$Marker,$Content) {
     $restart=[string](Get-AppForgeProperty $app 'restartBehavior' 'basedOnReturnCode')
     if ($restart -notin @('basedOnReturnCode','allow','force','suppress')) {throw 'Invalid restart behavior.'}
     # Intune rejects displayName on detection-script rules (it is requirement-only).
-    $rules = @(@{ '@odata.type' = '#microsoft.graph.win32LobAppPowerShellScriptRule'; ruleType = 'detection'; enforceSignatureCheck = $false; runAs32Bit = $false; scriptContent = [Convert]::ToBase64String([IO.File]::ReadAllBytes($m.detectionPath)); operationType = 'notConfigured'; operator = 'notConfigured' })
+    $rules = @(@{ '@odata.type' = '#microsoft.graph.win32LobAppPowerShellScriptRule'; ruleType = 'detection'; enforceSignatureCheck = $false; runAs32Bit = ((Get-AppForgeProperty $app 'architecture' 'x64') -eq 'x86'); scriptContent = [Convert]::ToBase64String([IO.File]::ReadAllBytes($m.detectionPath)); operationType = 'notConfigured'; operator = 'notConfigured' })
+    if((Get-AppForgeProperty $app 'detectionOutput' 'script') -eq 'native'){
+        $rulePath=Join-Path ([IO.Path]::GetDirectoryName($m.detectionPath)) 'detection-rule.json'
+        if([IO.File]::Exists($rulePath)){$rules=@([IO.File]::ReadAllText($rulePath)|ConvertFrom-Json)}
+        # An anchored vendor-registration search still requires script detection.
+    }
     $codes = @(@{ returnCode = 0; type = 'success' },@{ returnCode = 1618; type = 'retry' },@{ returnCode = 1641; type = 'hardReboot' },@{ returnCode = 3010; type = 'softReboot' })
     if ($psadt) { $codes += @(@{ returnCode = 60001; type = 'failed' },@{ returnCode = 60008; type = 'failed' }) }
     $installCommand='Invoke-AppDeployToolkit.exe -DeploymentType Install -DeployMode Silent'
@@ -137,7 +143,20 @@ function New-AFIntuneBody($Release,[string]$Marker,$Content) {
         $installCommand='cmd.exe /d /c '+$Content.setupFile
         $uninstallCommand='cmd.exe /d /c '+$Content.setupFile.Replace('Install-','Uninstall-')
     }
-    return @{ '@odata.type' = '#microsoft.graph.win32LobApp'; displayName = $app.name + ' ' + $m.version; displayVersion = $m.version; description = $app.description; publisher = $app.vendor; notes = $Marker; fileName = $Content.name; setupFilePath = $Content.setupFile; installCommandLine = $installCommand; uninstallCommandLine = $uninstallCommand; applicableArchitectures = 'x64'; minimumSupportedOperatingSystem = @{ v10_21H1 = $true }; installExperience = @{ runAsAccount = (Get-AFRunAsAccount $app); deviceRestartBehavior = $restart }; rules = $rules; returnCodes = $codes }
+    $optionApp=$app|ConvertTo-Json -Depth 30|ConvertFrom-Json
+    $iconFile=[string](Get-AppForgeProperty $m 'iconFile' '')
+    if($iconFile){$optionApp|Add-Member iconPath $iconFile -Force}
+    $options=Get-AFAppOptions $optionApp
+    $os=@{}
+    if($options.minimumOS -like 'v11_*'){
+        $os['v10_1809']=$true
+        $builds=@{v11_21H2=22000;v11_22H2=22621;v11_23H2=22631;v11_24H2=26100}
+        $scriptContent=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('Write-Output ([Environment]::OSVersion.Version.Build)'))
+        $rules+=@{'@odata.type'='#microsoft.graph.win32LobAppPowerShellScriptRule';ruleType='requirement';displayName='Minimum Windows build';runAsAccount='system';enforceSignatureCheck=$false;runAs32Bit=$false;scriptContent=$scriptContent;operationType='integer';operator='greaterThanOrEqual';comparisonValue=[string]$builds[$options.minimumOS]}
+    }else{$os[$options.minimumOS]=$true}
+    $body=@{ '@odata.type' = '#microsoft.graph.win32LobApp'; displayName = $app.name + ' ' + $m.version; displayVersion = $m.version; description = $app.description; publisher = $app.vendor; notes = $Marker; fileName = $Content.name; setupFilePath = $Content.setupFile; installCommandLine = $installCommand; uninstallCommandLine = $uninstallCommand; applicableArchitectures = $(if($options.architecture -eq 'arm64'){'none'}else{$options.architecture}); allowedArchitectures=$options.architecture; minimumSupportedOperatingSystem = $os; installExperience = @{ runAsAccount = (Get-AFRunAsAccount $app); deviceRestartBehavior = $restart }; rules = $rules; returnCodes = $codes }
+    if($options.icon){$body.largeIcon=$options.icon}
+    return $body
 }
 function Invoke-AFPublish([string]$ReleaseId,[string]$AutomaticPolicyId = '') {
     $lock = Enter-AFEngine; $jobId = ''; $publicationId = ''
@@ -184,6 +203,7 @@ function Invoke-AFPublish([string]$ReleaseId,[string]$AutomaticPolicyId = '') {
                 }
             }
         }
+        Test-AFDependencyGraph $app
         $jobId = New-AFJob $release.app_id 'publish'; $script:AFPublishJob = $jobId
         $script:AppForgeShared = @{ shutdown = $false }
         $publicationId = [Guid]::NewGuid().ToString('N')
@@ -227,6 +247,7 @@ function Invoke-AFPublish([string]$ReleaseId,[string]$AutomaticPolicyId = '') {
             $relations = Get-AFGraphCollection ('/beta/deviceAppManagement/mobileApps/' + $newId + '/relationships')
             if (-not @($relations | Where-Object { $_.targetId -ine $null -and $_.targetId -ieq $targetId -and (Get-AppForgeProperty $_ '@odata.type') -eq '#microsoft.graph.mobileAppSupersedence' }).Count) { throw 'Supersedence not confirmed; no assignments created.' }
         }
+        Set-AFIntuneDependencies $newId (Get-AFAppOptions $app).dependencies
         # Recheck approval and bytes immediately before making the app installable.
         $null = Get-AFApproval $ReleaseId
         Set-AFPublication $publicationId 'assign-requested' 'Selected assignments requested.'
@@ -242,6 +263,7 @@ function Invoke-AFPublish([string]$ReleaseId,[string]$AutomaticPolicyId = '') {
         foreach($target in (Get-AFPublicationTargets ([PSCustomObject]@{id=$publicationId}))){
             if(@($remote|Where-Object {$_.id -ceq $target.id -and (Test-AFAssignmentMatch $_ $target)}).Count -ne 1){throw 'Assignment could not be verified. Reconciliation required.'}
         }
+        if(@((Get-AFAppOptions $app).dependencies).Count -and -not (Test-AFDependencyRelationships (Get-AFGraphCollection ('/beta/deviceAppManagement/mobileApps/'+$newId+'/relationships')) (Get-AFAppOptions $app).dependencies)){throw 'Dependency verification failed.'}
         Set-AFPublication $publicationId 'published-pilot' 'Publication confirmed for selected groups; monitor installation in Intune.' @{ assignment_id = [string]$assignment.id; completed_at = [DateTime]::UtcNow.ToString('o') }
         Set-AFJob $jobId 'completed' 'published-pilot' 'Publication completed: only the configured groups and intents were applied.' $ReleaseId
         Write-AFAudit 'published-pilot' $ReleaseId ('New Intune object ' + $newId)
@@ -329,6 +351,8 @@ function Confirm-AFPublication([string]$ReleaseId) {
             $relations=Get-AFGraphCollection ('/beta/deviceAppManagement/mobileApps/'+$app.id+'/relationships')
             if (-not @($relations|Where-Object {(Get-AppForgeProperty $_ '@odata.type') -eq '#microsoft.graph.mobileAppSupersedence' -and $_.targetId -ieq $target}).Count) { throw 'Supersedence not confirmed.' }
         }
+        $expectedDependencies=(Get-AFAppOptions $release.manifest.app).dependencies
+        if(@($expectedDependencies).Count -and -not (Test-AFDependencyRelationships (Get-AFGraphCollection ('/beta/deviceAppManagement/mobileApps/'+$app.id+'/relationships')) $expectedDependencies)){throw 'Dependencies not confirmed.'}
         $verified=[Collections.Generic.List[object]]::new()
         foreach($target in (Get-AFPublicationTargets ([PSCustomObject]$publication))){
             $assignments=@($report.assignments|Where-Object {Test-AFAssignmentMatch $_ $target})

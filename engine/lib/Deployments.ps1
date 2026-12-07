@@ -1,4 +1,4 @@
-function Get-AFRunAsAccount($App) {
+﻿function Get-AFRunAsAccount($App) {
     $context=[string](Get-AppForgeProperty $App 'runAsAccount' 'system')
     if (-not $context) {$context='system'}
     if ($context -notin @('system','user')) {throw 'Install context must be system or user.'}
@@ -27,7 +27,9 @@ function Get-AFAssignments($App) {
     return ,@($result.ToArray()|Sort-Object groupId)
 }
 function Get-AFDeploymentHash($App) {
-    return Get-AFHash ((Convert-AppForgeCanonicalValue @{runAsAccount=Get-AFRunAsAccount $App;assignments=Get-AFAssignments $App})|ConvertTo-Json -Depth 8 -Compress)
+    $value=@{runAsAccount=Get-AFRunAsAccount $App;assignments=Get-AFAssignments $App}
+    foreach($field in @('architecture','minimumOS','dependencies','iconPath')){if($null -ne $App.PSObject.Properties[$field]){$value[$field]=Get-AppForgeProperty $App $field $null}}
+    return Get-AFHash ((Convert-AppForgeCanonicalValue $value)|ConvertTo-Json -Depth 12 -Compress)
 }
 function Get-AFAssignmentSummary($App) {
     $targets=Get-AFAssignments $App
@@ -36,6 +38,8 @@ function Get-AFAssignmentSummary($App) {
 }
 function Get-AFPackageHash($App) {
     $copy=$App|ConvertTo-Json -Depth 25|ConvertFrom-Json
+    $icon=[string](Get-AppForgeProperty $App 'iconPath' '')
+    if($icon){$copy|Add-Member iconContentSha256 (Get-FileHash -LiteralPath $icon -Algorithm SHA256).Hash -Force}
     foreach($name in @('assignments','pilotGroupId','intent')){$copy.PSObject.Properties.Remove($name)}
     if($App.usePsadt -and -not $App.customDeploymentScriptPath -and -not (Get-AppForgeProperty $App 'registryDisplayName' '')){
         $wrapper=@{};foreach($name in @('Invoke-AppDeployToolkit.ps1','JsonDeployment.ps1','JsonWorkflow.ps1')){$wrapper[$name]=(Get-FileHash -LiteralPath (Join-Path $script:AFRoot ('tools\JsonPSADT\'+$name)) -Algorithm SHA256).Hash}

@@ -1,4 +1,4 @@
-# Application catalogue
+# Enterprise application catalogue
 
 100 customer-approved entries; 34 currently have complete packaging configurations.
 

@@ -1,4 +1,4 @@
-. (Join-Path $PSScriptRoot 'Batch.ps1')
+﻿. (Join-Path $PSScriptRoot 'Batch.ps1')
 function Get-AFMsiIdentity([string]$Path) {
     # Read-only MSI database access. Never calls InstallProduct or executes an installer.
     $path=Assert-AppForgePlainPath $Path
@@ -113,6 +113,8 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
             if ((Convert-AppForgeVersion $msi.ProductVersion) -lt (Convert-AppForgeVersion $source.version)) { throw 'MSI ProductVersion is below the source version; configure a vendor-specific detection rule.' }
             $resolvedCode=$msi.ProductCode
         }
+        $iconPath=[string](Get-AppForgeProperty $app 'iconPath' '')
+        if($iconPath){$iconTarget=Join-Path $directory ('app-icon'+[IO.Path]::GetExtension($iconPath));Copy-Item -LiteralPath $iconPath -Destination $iconTarget}
         $templates = New-AFTemplates $app $source.version $resolvedCode
         if($templates.ContainsKey('app.json')){
             $deployment=$templates['app.json']|ConvertFrom-Json
@@ -137,7 +139,7 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         $packages = @(Get-ChildItem -LiteralPath $packageDir -Filter '*.intunewin' -File)
         if ($packages.Count -ne 1 -or $packages[0].Length -eq 0) { throw 'Exactly one intunewin package is required.' }
         $inventory = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { @{ relative = $_.FullName.Substring($directory.Length+1); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } })
-        $metadata = @{ schemaVersion = 1; releaseId = $releaseId; app = $app; version = [string]$source.version; packagePath = $packages[0].FullName; packageSha256 = (Get-FileHash -LiteralPath $packages[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant(); installerPath = $installer; installerSha256 = $hash.ToLowerInvariant(); detectionPath = Join-Path $directory 'Detect-App.ps1'; detectionSha256 = (Get-FileHash -LiteralPath (Join-Path $directory 'Detect-App.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); configurationSha256 = $configHash; signature = $signature; source = $source.provenance; files = $inventory; createdAt = [DateTime]::UtcNow.ToString('o'); installationTested = $false }
+        $metadata = @{ schemaVersion = 1; releaseId = $releaseId; app = $app; version = [string]$source.version; packagePath = $packages[0].FullName; packageSha256 = (Get-FileHash -LiteralPath $packages[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant(); installerPath = $installer; installerSha256 = $hash.ToLowerInvariant(); detectionPath = Join-Path $directory 'Detect-App.ps1'; detectionSha256 = (Get-FileHash -LiteralPath (Join-Path $directory 'Detect-App.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); configurationSha256 = $configHash; iconFile=$(if($iconPath){$iconTarget}else{''}); signature = $signature; source = $source.provenance; files = $inventory; createdAt = [DateTime]::UtcNow.ToString('o'); installationTested = $false }
         $json = (Convert-AppForgeCanonicalValue $metadata) | ConvertTo-Json -Depth 35 -Compress
         $metadataHash = Get-AFHash $json
         [IO.File]::WriteAllText((Join-Path $directory 'release.json'),$json,[Text.UTF8Encoding]::new($false))
@@ -158,6 +160,7 @@ function Get-AFRelease([string]$Id,[switch]$Verify,[switch]$HistoricalConfigurat
     $record = [PSCustomObject]$rows[0]
     $record | Add-Member -NotePropertyName manifest -NotePropertyValue ($record.metadata | ConvertFrom-Json)
     if ($Verify) {
+        if((Get-AFRows 'SELECT release_id FROM package_archives WHERE release_id=@id' @{id=$Id}).Count){throw 'This old release is archived: local package cache was cleaned; Intune content and audit history remain.'}
         $directory = Assert-AppForgePath $record.directory
         $manifestFile = Join-Path $directory 'release.json'
         if ((Get-AFHash ([IO.File]::ReadAllText($manifestFile))) -ine $record.metadata_sha256 -or (Get-AFHash $record.metadata) -ine $record.metadata_sha256) { throw 'Release manifest changed.' }
@@ -169,6 +172,9 @@ function Get-AFRelease([string]$Id,[switch]$Verify,[switch]$HistoricalConfigurat
         # package after settings change. Publication/approval never use this flag.
         if (-not $HistoricalConfiguration) {
             $current=Get-AFApp $record.app_id
+            $iconSnapshot=[string](Get-AppForgeProperty $record.manifest 'iconFile' '')
+            $currentIcon=[string](Get-AppForgeProperty $current 'iconPath' '')
+            if($iconSnapshot -and (-not $currentIcon -or (Get-FileHash -LiteralPath $currentIcon -Algorithm SHA256).Hash -ine (Get-FileHash -LiteralPath $iconSnapshot -Algorithm SHA256).Hash)){throw 'Application icon changed: prepare a new package to publish the new icon.'}
             # Old full-configuration hashes remain accepted when unchanged;
             # new package hashes do not include deployment group selections.
             $matches=$record.configuration_sha256 -ieq (Get-AFAppHash $current) -or $record.configuration_sha256 -ieq (Get-AFPackageHash $current)

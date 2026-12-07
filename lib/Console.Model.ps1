@@ -1,4 +1,5 @@
 # Configuration and process helpers used by the console and its offline tests.
+. (Join-Path $PSScriptRoot 'Catalogue.Adapters.ps1')
 function Read-ConsoleAppProfiles([string]$Path){
     $path=Assert-AppForgePlainPath ([IO.Path]::GetFullPath($Path))
     if([IO.Path]::GetExtension($path) -ine '.json' -or -not [IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -gt 1048576){throw 'Choose a JSON application profile smaller than 1 MB.'}
@@ -42,7 +43,8 @@ function Add-ConsoleCatalogueEntries($Document,$Entries){
     $ids=@{}
     foreach($entry in $copy.apps){$apps.Add($entry);$ids[$entry.id]=$true}
     foreach($entry in $Entries){
-        if($entry.catalogue.status -ne 'configured'){throw ($entry.name+': complete its vendor profile before adding it.')}
+        $missing=Get-CatalogueMissingSettings $entry
+        if($missing.Count){throw ($entry.name+': '+($missing -join '; '))}
         if($ids.ContainsKey($entry.id)){continue}
         $alreadyConfigured=@($apps|Where-Object {
             $existingName=[string](Get-AppForgeProperty $_ 'name' '')
@@ -138,3 +140,5 @@ function Get-ConsoleReports([string]$State){
         }
     })
 }
+
+. (Join-Path $PSScriptRoot 'Catalogue.Store.ps1')

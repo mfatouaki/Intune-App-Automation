@@ -1,4 +1,4 @@
-# Script-first orchestration. The existing engine performs verified downloads,
+﻿# Script-first orchestration. The existing engine performs verified downloads,
 # immutable packaging, Graph content upload, supersedence and assignments.
 function Read-UpdateConfiguration([string]$Path) {
     $path=Assert-AppForgePlainPath ([IO.Path]::GetFullPath($Path))
@@ -67,7 +67,9 @@ function Convert-UpdateApplication($Entry) {
         $raw|Add-Member fallbackSources @(foreach($alternate in $fallbacks){Set-UpdateSourceFields ([pscustomobject]@{}) $alternate}) -Force
     }
     if(-not $profileId -and -not $source){throw ($Entry.id+': specify a profile or update source.')}
+    foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath','restartBehavior')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
     $raw|Add-Member usePsadt $false -Force
+    $raw|Add-Member detectionOutput ([string](Get-AppForgeProperty $Entry 'detectionOutput' 'script')) -Force
     $raw|Add-Member selected $true -Force
     $raw|Add-Member suspended $false -Force
     $raw|Add-Member updatePolicy 'prepare' -Force
@@ -201,6 +203,8 @@ function Invoke-SimpleUpdateCycle($Document,[ValidateSet('Check','Prepare','Publ
                     $null=Approve-AFRelease $release.id 'Explicit Publish mode and autoPublish=true in operator-controlled apps.json.'
                     $published=Invoke-AFPublish $release.id
                     $status='Published';$detail='New Win32 version '+$published.appId+' assigned to configured groups.'
+                    try{$cleanup=Invoke-AFConfiguredCleanup $app;if($cleanup.removed){$detail+=' Cleaned '+$cleanup.removed+' old local caches.'}}catch{$detail+=' Local cleanup deferred: '+$_.Exception.Message}
+                    try{$retention=Invoke-AFConfiguredIntuneRetention $app;if($retention.removed -or $retention.protected){$detail+=' Intune retention: '+$retention.removed+' removed, '+$retention.protected+' protected.'}}catch{$detail+=' Intune cleanup deferred: '+$_.Exception.Message}
                 }else{$status='Prepared';$detail='Verified package '+$release.id+'. Publication requires Publish mode AND autoPublish=true.'}
             }
             if($Mode -in @('Prepare','Publish')){Clear-AFUpdateFailure $app.id}

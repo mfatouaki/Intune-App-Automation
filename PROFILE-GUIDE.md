@@ -1,10 +1,10 @@
 # Add an application once, automate future updates
 
-The console and scheduled worker use the same `apps.json`. Application profiles are data, not separate PowerShell scripts. The delivery's `profiles` folder contains 34 self-contained configured profiles exported from the catalogue. Configuration completeness does not certify every vendor's current installer.
+The console and scheduled worker use the same `apps.json`. Application profiles are data, not separate PowerShell scripts. The delivery's `profiles` folder contains 34 self-contained configured profiles exported from the enterprise catalogue. Configuration completeness does not certify every vendor's current installer.
 
 ## Add a known app
 
-Choose **Add from catalogue**, or **Import JSON** and select a file from `profiles`. The new application is enabled for checks and packaging. Existing applications, connection settings and deployment settings are preserved; repeated imports do not create duplicates. Importing a profile never enables automatic publication or imports its target groups.
+Choose **Add from catalogue**. Add, edit, delete or import application metadata there. Imports stay in the catalogue, including incomplete entries; they do not activate tracking or publication. Select complete entries and click **Add selected** to create deployment configurations. Existing applications, credentials and groups are preserved. Catalogue changes do not silently rewrite previously configured deployment snapshots.
 
 Choose **Configure**, set your Intune groups and deployment intents, and enable automatic publication when appropriate. **Check versions** reads the source. **Package** downloads and verifies the installer. **Publish** creates a newer Intune Win32 version with supersedence and your assignments. Scheduled Publish runs reuse that configuration. Intune performs installation on devices.
 
@@ -66,3 +66,15 @@ Configure only sources for the same product, installer type and installation con
 - IntuneGet: separation of discovery, packaging and publication, per-app update settings, group assignments and supersedence. Its expired catalogue and private QA infrastructure are not dependencies of this tool.
 
 This revision uses the existing PowerShell/Graph engine and original adapter code; it does not embed the evaluated applications' source code. PSADT remains disabled in this simple update worker; the separate PSADT-JSON package remains independently usable.
+
+## Generated detection
+
+The JSON `detection` object describes real vendor installation identity, so already-installed software is recognised without an automation marker. Choose:
+
+- `msi`: a real Product Code plus version; `auto` reads that identity during later packaging.
+- `registry`: the vendor's version key and value; an anchored installed-product name pattern can search standard uninstall registrations.
+- `file`: the actual installed binary and its version resource.
+
+`detectionOutput: "script"` is the default. The generated PowerShell script outputs detection only when the installed version is at least the packaged version. `detectionOutput: "native"` generates an Intune MSI, registry or file rule. Native file rules compare FileVersion; script detection also supports ProductVersion/numeric resource fallbacks. An anchored registry search uses script detection even with native selected. User context uses user installation identity; do not use machine-only paths for it.
+
+The tool generates detection from this metadata, not from foreign scripts. A missing identity cannot be reliably invented from an installer URL. The catalogue lists it as missing until you supply it.

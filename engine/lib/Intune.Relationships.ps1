@@ -1,4 +1,4 @@
-function Set-AFIntuneSupersedence([string]$NewId,[string]$PreviousId,[bool]$UninstallPrevious) {
+﻿function Set-AFIntuneSupersedence([string]$NewId,[string]$PreviousId,[bool]$UninstallPrevious) {
     foreach($id in @($NewId,$PreviousId)){if($id -notmatch '^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$'){throw 'Valid relationship app IDs required.'}}
     if($NewId -ieq $PreviousId){throw 'An app cannot supersede itself.'}
     $base='/beta/deviceAppManagement/mobileApps/'+$NewId
@@ -31,7 +31,9 @@ function Resume-AFPublicationAfterSupersedence([string]$ReleaseId) {
         $file=Invoke-AppForgeGraph GET ('/v1.0/deviceAppManagement/mobileApps/'+$p.app_id+'/microsoft.graph.win32LobApp/contentVersions/'+$p.content_version+'/files/'+$p.content_file_id)
         if($file.uploadState -ne 'commitFileSuccess'){throw 'Committed content not confirmed.'}
         $targets=Get-AFPublicationTargets $p
-        if((Get-AFDeploymentHash @{runAsAccount=Get-AFRunAsAccount $app;assignments=$targets}) -ine (Get-AFDeploymentHash $app)){throw 'Target groups changed since publication. Recovery stopped.'}
+        $expectedApp=$release.manifest.app|ConvertTo-Json -Depth 30|ConvertFrom-Json
+        $expectedApp|Add-Member assignments $targets -Force
+        if((Get-AFDeploymentHash $expectedApp) -ine (Get-AFDeploymentHash $app)){throw 'Deployment settings changed since publication. Recovery stopped.'}
         $assignmentPath='/beta/deviceAppManagement/mobileApps/'+$p.app_id+'/assignments'
         $existing=Get-AFGraphCollection $assignmentPath
         if($existing.Count){throw 'Assignments already exist. Reconcile instead of resuming.'}
@@ -40,6 +42,8 @@ function Resume-AFPublicationAfterSupersedence([string]$ReleaseId) {
         $null=Invoke-AFDb "INSERT INTO deployment_actions(id,publication_id,kind,state,requested_by,requested_at,message) VALUES(@id,@publication,'resume-publication','requested',@actor,@at,'Resume owned committed app after verified supersedence failure')" @{id=$actionId;publication=$p.id;actor=Get-AFActor;at=[DateTime]::UtcNow.ToString('o')}
         Write-AFAudit 'publication-recovery-requested' $ReleaseId 'Existing owned content verified; no app recreation or content reupload.'
         $null=Set-AFIntuneSupersedence $p.app_id $p.superseded_app_id $app.uninstallPrevious
+        Test-AFDependencyGraph $app
+        Set-AFIntuneDependencies $p.app_id (Get-AFAppOptions $app).dependencies
         Set-AFPublication $p.id 'assign-requested' 'Supersedence verified; resume selected assignments.'
         foreach($target in @($targets|Sort-Object exclude -Descending)){
             $null=Get-AFApproval $ReleaseId

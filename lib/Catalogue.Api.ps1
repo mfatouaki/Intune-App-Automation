@@ -2,6 +2,7 @@
 function Assert-ConsoleCatalogueUri([string]$ApiUrl){
     $uri=$null
     if(-not [uri]::TryCreate($ApiUrl,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Fragment){throw 'Use an HTTPS catalogue URL without embedded credentials or a fragment.'}
+    if($uri.AbsolutePath -match '\.(exe|msi|msix|dll|ps1|bat|cmd|zip|7z|nupkg)(?:/|$)'){throw 'Only JSON metadata endpoints are accepted, never executable or archive downloads.'}
     return $uri
 }
 function Read-ConsoleCatalogueStream([IO.Stream]$Stream){
@@ -24,17 +25,19 @@ function Get-ConsoleCatalogueJson([uri]$Uri){
     try{
         $response=$request.GetResponse()
         if([int]$response.StatusCode -ne 200){throw 'Catalogue API must return HTTP 200 directly; use its final HTTPS URL.'}
+        if($response.ContentType -notmatch '^(application/(?:[\w.+-]*\+)?json|text/plain)(?:;|$)'){throw 'Catalogue API must return JSON metadata (application/json or text/plain).'}
         if($response.ContentLength -gt 1048576){throw 'Catalogue API response exceeds 1 MB.'}
         $stream=$response.GetResponseStream()
         return Read-ConsoleCatalogueStream $stream
     }finally{if($stream){$stream.Dispose()};if($response){$response.Dispose()}}
 }
-function Read-ConsoleApiProfiles([string]$ApiUrl){
+function Read-ConsoleApiProfiles([string]$ApiUrl,[string]$Root='', [string]$Format='auto'){
     $uri=Assert-ConsoleCatalogueUri $ApiUrl
     $json=Get-ConsoleCatalogueJson $uri
     $tempFile=Join-Path $env:TEMP ('IAA-Catalogue-'+[guid]::NewGuid().ToString('N')+'.json')
     try{
         [IO.File]::WriteAllText($tempFile,$json,[Text.UTF8Encoding]::new($false))
-        return Read-ConsoleAppProfiles $tempFile
+        if(-not $Root){$Root=$script:Console.root}
+        return Read-CatalogueImport @($tempFile) $Root $Format
     }finally{if([IO.File]::Exists($tempFile)){[IO.File]::Delete($tempFile)}}
 }
