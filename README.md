@@ -31,11 +31,11 @@ They belong to their authors and keep their own licenses. See [THIRD-PARTY-NOTIC
 
 The code written for this project is under the [MIT License](LICENSE). The MIT License does not cover the third-party tools above. Expected versions and SHA-256 hashes are in `engine/tools/dependencies.json`.
 
-`IntuneAppAutomation.exe` (the launcher, built from `launcher/Program.cs`) is included. You can rebuild it with `launcher/Build-SingleExe.ps1`.
+`IntuneAppAutomation.exe` (the launcher, built from `launcher/Program.cs`) is included.
 
 Connection values in `apps.json` are placeholders. The rest of this page is the application's own documentation.
 
-**Portable Windows application, version 1.3.** Clone this repository (or download it as a ZIP) into a short local folder, such as `C:\IntuneUpdates`, and launch **IntuneAppAutomation.exe**. No installation, npm or web server. One configuration file: **apps.json**; no device agent.
+**Portable Windows application, version 1.7.** Clone this repository (or download it as a ZIP) into a short local folder, such as `C:\IntuneUpdates`, and launch **IntuneAppAutomation.exe**. No installation, npm or web server. One configuration file: **apps.json**; no device agent.
 
 The EXE is a native launcher for the English WPF interface and PowerShell update engine. Keep the whole folder together: the EXE alone is not the application. Windows PowerShell 5.1 and .NET Framework 4.8 with Windows desktop components are required. The launcher runs as your current account and respects PowerShell execution policy.
 
@@ -49,15 +49,23 @@ Quick workflow:
 
 The application list shows the latest known source version, confirmed Intune version and last result. Errors preserve the last known versions. **Activity** provides operation details. A source-only check does not confirm an Intune version.
 
-New: **Import JSON** adds a self-contained application profile, and the delivery includes one JSON file per configured app in `profiles`. JSON catalogue feeds support exact installer selection and explicit alternate sources. See [the application profile guide](PROFILE-GUIDE.md).
+Drag the blue divider between the application list and details to resize them. The list reserves enough space for two application rows. At small window sizes, the page scrolls to keep actions accessible. Columns can also be resized. Appearance uses Windows 11-style blue accents with charcoal dark surfaces or grey/white light surfaces.
 
-**Bulk import:** select `profiles/ready-catalogue.json` to add all 34 configured profiles together. `Import-CatalogueApi.ps1` imports complete profiles from a compatible HTTPS catalogue. See [API import instructions](API-IMPORT.md); raw vendor/WinGet/RuckZuck metadata is not automatically converted into deployment profiles.
+New: **Import JSON** imports editable catalogue metadata, and the delivery includes one JSON file per configured app in `profiles`. JSON catalogue feeds support exact installer selection and explicit alternate sources. See [the application profile guide](PROFILE-GUIDE.md).
+
+**Unified catalogue:** add, edit, delete and import apps in **Add from catalogue**. JSON and HTTPS JSON adapters support our profiles, WinGet installer metadata and IntuneGet definitions. Incomplete entries show their missing settings. Only complete entries can be selected for automation. See [API and adapter instructions](API-IMPORT.md). Imports never download or run installers.
+
+**Customisation:** architecture, minimum Windows version, icon, dependencies, restart behaviour are available in Configure → Advanced. Separate local and Intune retention policies are in Configure → Cleanup; both are disabled by default. See [advanced settings](ADVANCED-SETTINGS.md). Appearance offers Windows / Dark / Light.
+
+**Detection:** generated native Intune rules or PowerShell scripts use real MSI, registry or file identities, including pre-existing installations. No foreign scripts or wrapper markers are required. See [profile settings](PROFILE-GUIDE.md).
+
+The script reads an update source, compares its version with the actual version published in Intune, downloads and verifies a newer installer, packages it, and publishes a new Win32 app with supersedence and your group assignments. Intune handles installation on devices.
 
 ## Configure once
 
 1. Put the whole folder in a short local path, such as `C:\IntuneUpdates`.
 2. In `apps.json`, enter your App Registration tenant/client IDs and certificate thumbprint. Give the App Registration Microsoft Graph **Application** permissions `DeviceManagementApps.ReadWrite.All` and `Group.Read.All`, with admin consent.
-3. Set an app's `enabled` to `true`. Use a bundled `profile`, or add a custom application using the examples. For an app already in Intune, set `intuneAppId` to its exact Win32 application ID. The name, publisher and System/User context must match; `name` and `publisher` can override profile display metadata.
+3. Set an app's `enabled` to `true`. Select a complete catalogue application, or create/edit/import your own JSON metadata. For an app already in Intune, set `intuneAppId` to its exact Win32 application ID. The name, publisher and System/User context must match; `name` and `publisher` can override profile display metadata.
 4. Enter your group IDs and intents (`required`, `available`, `uninstall`; optional `exclude: true`).
 
 ## Open the application
@@ -68,18 +76,18 @@ Use the sidebar to switch between Applications, Connection, Activity and Automat
 
 The dark console uses a blue accent, consistent action heights and matching catalogue/configuration windows. Turning on Auto update without an assigned group opens Deployment setup. Select a group and save to finish activation. Enabling automatic updates also turns tracking on. Without an automatic application and an included group, Run updates is disabled; Package remains available for manual preparation. Assignment IDs, intents and exclusions can be edited in the deployment grid.
 
-- **Applications:** choose **Add from catalogue**, search, then select one or several configured applications with Ctrl/Shift and click **Add selected**. They are enabled for source checks and packaging, with automatic publication off. Use **Configure** to set your groups, an existing Intune app ID and automatic publication. **Custom app** remains available for your own JSON/WinGet/GitHub sources. IDs remain stable after creation.
+- **Applications:** choose **Add from catalogue**, search, then select one or several configured applications with Ctrl/Shift and click **Add selected**. They are enabled for source checks and packaging, with automatic publication off. Use **Configure** to set your groups, an existing Intune app ID and automatic publication. **Custom app** creates a catalogue entry using the same editor. IDs remain stable after creation.
 - **Connection:** enter App Registration settings and, if needed, a client secret. Verify/read buttons validate and save the visible form and secret before starting; a separate Save click is optional. Read groups to populate the named group picker in Configure. Each operation opens its own authenticated process; the status shows the last successful read, not a permanent connection.
 - **Activity:** view update versions, package results and errors; selecting a result displays its details. Operations run separately from the interface. The console waits for a current operation to finish before closing.
 - **Automation:** export a scheduled task XML and import it through Windows Task Scheduler. Enter the dedicated account's password in Task Scheduler, and save any client secret under that same account. The console itself does not register or enable a scheduled task.
 
 The console edits the same JSON used by the scheduled script. **Check sources** does not contact Intune. **Compare with Intune** is read-only. **Download and package** does not publish. **Publish updates** only publishes enabled apps with `autoPublish=true`. **Reconcile publication** verifies an uncertain earlier operation through Graph reads. Removing an app from the configuration stops future processing; it does not remove deployed Intune applications.
 
-Bundled profiles: `notepad-plus-plus`, `firefox`, `edge-enterprise`, `git-for-windows`, `pdf-xchange-editor`, `putty`, `vscode-system`, `vscode-user`, `zoom`, `powershell-7-lts`, `temurin-8`, `temurin-11`, `temurin-17`, `temurin-21`, `temurin-25`. Only enabled applications are checked.
+`state/catalogue.json` is the editable catalogue. `apps.json` contains selected deployment snapshots. Catalogue edits/imports/deletions preserve deployed application settings. Use Configure to change an existing deployment. Legacy profile references are materialised when opening the console and saved as editable settings on the next configuration save.
 
 ## Catalogue
 
-[catalogue/apps.json](catalogue/apps.json) contains the 100 approved application entries. **34 include packaging configurations**, including Chrome, Edge, Firefox, Adobe Reader, Notepad++, 7-Zip, Webex, Zoom, PuTTY, PowerShell, Git, VS Code and others. A configuration includes its source, install/uninstall commands, version detection and download trust rules. The other 66 entries require source or vendor setup and cannot be activated from the catalogue. The default view shows configured profiles; enable **Also show applications requiring vendor setup** to inspect the others.
+[catalogue/apps.json](catalogue/apps.json) contains the 100 approved application entries. **34 include packaging configurations**, including Chrome, Edge, Firefox, Adobe Reader, Notepad++, 7-Zip, Webex, Zoom, PuTTY, PowerShell, Git, VS Code and others. A configuration includes its source, install/uninstall commands, version detection and download trust rules. The other 66 entries require source or vendor setup and cannot be activated from the catalogue. The default view shows every entry with its missing settings. Uncheck **Include incomplete applications** to show only complete entries.
 
 Some public sources can be blocked by a proxy. Some commercial/VPN applications also require entitled installers. The 34 configurations passed engine validation; this is not a claim that all 34 installers have been downloaded or installed. Only specific workflows documented in validation reports were exercised end to end. Runtime signature/hash checks remain mandatory, and source changes can require updating a profile.
 
@@ -137,7 +145,7 @@ Then run `Update-IntuneApps.ps1 -SaveClientSecret` **under the Windows account t
 
 ## Add your own source
 
-[examples/apps-notepad-ready.json](examples/apps-notepad-ready.json) is a self-contained Notepad++ configuration: official GitHub source, silent installation/uninstallation, approved publishers/domains and registry-version detection. It does not rely on a bundled profile. Its GUI source check, official installer download, signature/hash verification and real packaging were validated. No installation or Intune publication was performed in this JSON-specific test.
+[examples/apps-notepad-ready.json](examples/apps-notepad-ready.json) is a self-contained Notepad++ configuration: official GitHub source, silent installation/uninstallation, approved publishers/domains and registry-version detection. It does not rely on a bundled profile. Its GUI source check, official installer download, signature/hash verification and real packaging were validated on 4 December 2026. No installation or Intune publication was performed in this JSON-specific test.
 
 Copy the application object from its `apps` array into your existing `apps.json`, keeping your connection settings. Choose your groups and enable the app; enable `autoPublish` only when you want automatic publication. The example starts with both flags disabled and no groups. No script changes are needed.
 
@@ -153,7 +161,7 @@ Copy the application object from its `apps` array into your existing `apps.json`
 
 The source needs usable version metadata and a trusted SHA-256: an arbitrary HTML page or fixed installer URL is insufficient here. Supported sources are WinGet, GitHub releases, HTTPS JSON feeds, compatible Evergreen JSON metadata, and a local folder containing `appforge-update.json`. JSON arrays use `itemsPath` and exact `select` filters. Evergreen entries without a trusted checksum are not automatically packageable. GitHub uses an explicitly selected asset and requires its checksum/digest. Source URLs and installer URLs may use different domains; approve the installer domains explicitly. Downloads require an exact approved Authenticode publisher, with hash and signature verification on every new package.
 
-Custom EXEs additionally need `installation.arguments`, `installation.uninstallPath`, `installation.uninstallArguments`, and file/registry version detection. For supported Inno/NSIS installers, `installation.uninstallMethod: "registry"` resolves the vendor uninstaller through an anchored `detection.displayNamePattern`; no fixed uninstaller path is required. Ambiguous products and generic shell launchers are rejected. Silent commands cannot be guessed for every vendor. Only x64 EXE/MSI installers are supported; PSADT is disabled in this simple launcher.
+Custom EXEs additionally need `installation.arguments`, `installation.uninstallPath`, `installation.uninstallArguments`, and file/registry version detection. For supported Inno/NSIS installers, `installation.uninstallMethod: "registry"` resolves the vendor uninstaller through an anchored `detection.displayNamePattern`; no fixed uninstaller path is required. Ambiguous products and generic shell launchers are rejected. Silent commands cannot be guessed for every vendor. EXE/MSI installers support a configured x64, x86 or ARM64 variant; PSADT is disabled in this simple launcher.
 
 ## Results and failures
 

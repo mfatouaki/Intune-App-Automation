@@ -1,4 +1,4 @@
-# Metadata providers. No installer or downloaded script is executed here.
+﻿# Metadata providers. No installer or downloaded script is executed here.
 . (Join-Path $PSScriptRoot 'Sources.Cache.ps1')
 . (Join-Path $PSScriptRoot 'Sources.Index.ps1')
 function Get-AppForgeToolkitInventory([string]$Folder) {
@@ -300,9 +300,9 @@ function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
             if ($manifest.packageId -cne $id -or $manifest.version -cne $version) { throw 'WinGet manifest identity or version differs from the request.' }
             $types = if ($Recipe.installerType -eq 'msi') { @('msi','wix') } else { @('exe','inno','nullsoft','burn') }
             $scope=if((Get-AFRunAsAccount $Recipe) -eq 'user'){'user'}else{'machine'}
-            $installerCandidates = @($manifest.installers | Where-Object { $_.Architecture -eq 'x64' -and $_.InstallerType -in $types -and ($_.Scope -eq $scope -or ($scope -eq 'machine' -and -not $_.Scope)) -and (-not $Recipe.installerLocale -or $_.InstallerLocale -eq $Recipe.installerLocale) })
+            $installerCandidates = @($manifest.installers | Where-Object { $_.Architecture -eq (Get-AppForgeProperty $Recipe 'architecture' 'x64') -and $_.InstallerType -in $types -and ($_.Scope -eq $scope -or ($scope -eq 'machine' -and -not $_.Scope)) -and (-not $Recipe.installerLocale -or $_.InstallerLocale -eq $Recipe.installerLocale) })
             $unique = @($installerCandidates | Group-Object { ([string]$_.InstallerUrl) + '|' + ([string]$_.InstallerSha256).ToLowerInvariant() } | ForEach-Object { $_.Group[0] })
-            if ($unique.Count -ne 1) { throw ('WinGet x64 installer '+$scope+' is ambiguous or incompatible. Choose the context, language, installer type or another source.') }
+            if ($unique.Count -ne 1) { throw ('WinGet '+(Get-AppForgeProperty $Recipe 'architecture' 'x64')+' installer '+$scope+' is ambiguous or incompatible. Choose the context, language, installer type or another source.') }
             $url = [string]$unique[0].InstallerUrl; $sourceHash = [string]$unique[0].InstallerSha256
             if ($sourceHash -notmatch '^[a-fA-F0-9]{64}$') { throw 'WinGet SHA-256 is missing.' }
             $provenance = 'Microsoft WinGet community catalog / ' + $id + ' (community source)'

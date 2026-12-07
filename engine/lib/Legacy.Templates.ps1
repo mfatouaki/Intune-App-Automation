@@ -96,7 +96,7 @@ function Convert-AppForgeRecipe($Raw, $Previous) {
     foreach ($field in (Get-AppForgeRecipeFields)) {
         $value = if ($field -eq 'usePsadt') { (Get-AppForgeProperty $Raw $field $true) -eq $true } else { ([string](Get-AppForgeProperty $Raw $field '')).Trim() }
         $maximum = if ($field -eq 'description') { 1000 } else { 500 }
-        if ($value.Length -gt $maximum -or $value -match '[\x00-\x1f]') { throw ('Invalid field: ' + $field) }
+        if (([string]$value).Length -gt $maximum -or $value -match '[\x00-\x1f]') { throw ('Invalid field: ' + $field) }
         $result[$field] = $value
     }
     if ($result.id -notmatch '^[a-zA-Z0-9_-]{1,80}$' -or -not $result.name -or -not $result.vendor) { throw 'Invalid application identity.' }

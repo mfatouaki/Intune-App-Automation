@@ -1,4 +1,51 @@
-# Validation — Intune App Automation
+﻿# Validation ? Intune App Automation
+
+
+## Home layout and Windows 11-style colours, revision 1.7 — 7 December 2026
+
+250 local checks passed: home layout (32), responsive layout (43), advanced settings and appearance (43), control journeys (25), console (43), unified catalogue (48), connection forms (12), and portable delivery (4). The update and retention engine is unchanged from revision 1.6.
+
+The home fixture contains both Notepad++ and Mozilla Firefox. At 1120×760, 900×620, 800×540 and 780×500, with More actions expanded and collapsed, both application rows fit fully without vertical scrolling inside the list. The outer page scrolls on small windows. Real splitter keyboard actions verify expansion and reduction of the list; a scrollable details panel prevents overflow after resizing. Column resizing remains available.
+
+The rendered Appearance selector is checked for full Windows-label visibility and no arrow overlap. Blue accents are checked in Dark and Light. Both rendered themes were visually inspected. No executable or installer was downloaded, no software was installed and no live Intune operation was performed. The final ZIP launcher is checked with --verify and --smoke.
+
+## Interface and retention revision 1.6 — 7 December 2026
+
+295 local checks passed: Intune retention (24), advanced settings and themes (43), responsive layout (43), automation (24), console (43), control journeys (25), unified catalogue (48), metadata API (13), source profiles (16), connection forms (12), and delivery (4).
+
+The real WPF interface was rendered and inspected in Dark and Light. Checks cover the second row of More actions, narrow-window horizontal scrolling, column minimum widths, shared window icons, hidden secondary taskbar entries, labelled catalogue inputs, actual cleanup switches and independently saved policies.
+
+Retention uses an in-memory Graph fixture, with real SQLite history. Checks cover ownership, latest-version retention, dependency and external supersedence protection, changed assignments/filters/deadlines, unresolved publications, owned-chain pruning, preservation of unrelated relationships, deletion readback, journalled uncertainty, prevention of automatic repeated mutations, and read-only reconciliation. Automation fixtures verify that retention runs after a confirmed publication and that a cleanup error does not change its successful publication status.
+
+No executable or installer was downloaded, no software was installed, and no live Intune mutation or deletion was performed. New retention Graph operations are locally verified; they have not been executed against a live tenant. Both cleanup policies are disabled by default. PSADT remains disabled.
+
+The final portable ZIP is also extracted and its EXE runtime verification and off-screen WPF smoke startup are checked. Preserve your own apps.json and state folder when upgrading; the release ships clean defaults, without credentials or tenant-specific state.
+
+## Customisation and appearance revision 1.5 — 7 December 2026
+
+243 local checks passed across the advanced options (39), unified catalogue (48), console (43), control journeys (25), layout (21), automation (22), source profiles (16), connection (12), API metadata (13) and delivery (4) suites.
+
+New checks cover JSON-to-engine settings, architecture and Windows-build requirements, PNG metadata, dependency preflight/cycles/context/readback, actual Advanced-tab controls and dependency buttons, live Windows/Dark/Light resources, persistent appearance preference, readable dependency IDs, safe local archive retention and automatic cleanup opt-in. File-removal tests used only inert temporary fixture files. Graph and source/package transports were fixtures.
+
+No executable or installer was downloaded, no software was installed on the device and no live Intune changes were made in this revision. Advanced Graph requests were checked locally; their execution in your tenant still needs your validation. PSADT remains disabled. Old Intune app objects are retained; cleanup affects local package cache only.
+
+## Unified catalogue revision 1.4 ? 7 December 2026
+
+This revision was validated using metadata files, existing Windows binaries, temporary local state and fixture transports. No executable or installer was downloaded; no software was installed; no live Intune publication was performed. PSADT behaviour was not changed.
+
+- Unified catalogue: 48 checks, including incomplete-field reporting, JSON/WinGet/IntuneGet adaptation, trust review, concurrent saves, persistence, legacy migration, real WPF New/Edit/Delete/Import JSON/Import API/Add selected clicks and generated detection integration.
+- Automation: 22 checks for source comparison, no downgrade, explicit publication authorization, version reuse, retry backoff, unresolved publication handling and tenant separation; source/package/Graph transports were inert fixtures.
+- Source profiles: 16 checks for exact JSON selection, approved hosts, SHA-256, ambiguity, explicit fallback and persistence.
+- Connection: 12 actual WPF/DPAPI checks using fixture Graph transport.
+- Console: 43 checks for actions, editing, groups, task export, actual background worker/report paths, auth and failures.
+- Control journeys: 25 checks for rendered assignment editing, toggles, save/remove, activity, clipboard and task export.
+- Layout: 21 checks including responsive rendering and product taskbar identity.
+- API metadata transport: 13 checks for HTTPS/executable URL rejection, bounded reading, UTF-8, inactive references and malformed schemas.
+- Delivery: 4 runtime inventory checks. Native portable EXE verification and WPF rendering smoke launch also passed.
+
+These 204 checks validate application logic and integration. Native Graph request bodies were inspected locally; this revision has not uploaded them to a live tenant. Catalogue completeness describes settings, not a claim that every vendor installer is tested. Generated detection reads vendor MSI/registry/file identities and can recognise pre-existing applications; no imported catalogue scripts or private wrapper markers are required.
+
+Historical validation below belongs to earlier revisions; installer downloads mentioned there were not repeated in this work.
 
 Date: 4 December 2026.
 
@@ -46,7 +93,7 @@ The separate product-name banner is removed. Sidebar navigation, compact actions
 
 Modern interface checks cover actual rendered checkboxes, persistence, target validation, search, busy state, readable application columns and four tabs at 800x560 and 1120x760. Console, connection-form and catalogue regression tests are also run. These are local UI tests and do not perform a tenant deployment.
 
-## Catalogue addition
+## Enterprise catalogue addition
 
 - 100 approved application references; 34 complete configurations validate through the real engine. The other 66 remain source/vendor setup entries and cannot be imported for automation.
 - 51 catalogue checks passed, including actual WPF Browse/Add clicks, search, filters, reference blocking, duplicate protection, connection preservation and registry uninstall/editor round-trip.

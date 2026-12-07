@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'));$engine=Join-Path $root 'engine'
@@ -43,6 +43,23 @@ $script:Console.controls.AppSearchBox.Text='';$window.UpdateLayout()
 Set-ConsoleBusy $true;Check (-not $grid.IsEnabled) 'App toggles are disabled while a worker runs';Set-ConsoleBusy $false
 Click-Flag 0 $false
 Check (-not (Read-UpdateConfiguration $config).apps[0].enabled -and -not $script:Console.controls.PrepareButton.IsEnabled) 'Disabling the last app saves and prevents an empty packaging run'
+# Check the real expanded geometry at wide and narrow window sizes.
+$c=$script:Console.controls
+foreach($size in @(@(800,660),@(1120,800))){
+ $window.Width=$size[0];$window.Height=$size[1];$c.MoreActionsExpander.IsExpanded=$true;$window.UpdateLayout()
+ $primaryBottom=$c.PrimaryActionsPanel.TranslatePoint([Windows.Point]::new(0,$c.PrimaryActionsPanel.ActualHeight),$window)
+ $secondaryTop=$c.SecondaryActionsPanel.TranslatePoint([Windows.Point]::new(0,0),$window)
+ Check ($secondaryTop.Y -ge $primaryBottom.Y -and [Math]::Abs($secondaryTop.X-$primaryBottom.X) -lt 2) ('More actions expand below and align with primary buttons at '+$size[0])
+ foreach($column in $c.ApplicationsGrid.Columns){Check ($column.ActualWidth -ge $column.MinWidth) ('Table keeps readable '+$column.Header+' column at '+$size[0])}
+ if($size[0] -eq 800){
+  $viewer=Find-Visual $c.ApplicationsGrid ([Windows.Controls.ScrollViewer])
+  $c.ApplicationsGrid.ScrollIntoView($c.ApplicationsGrid.Items[0],$c.ApplicationsGrid.Columns[8]);$viewer.ScrollToRightEnd()
+  $null=$window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle);$window.UpdateLayout()
+  Check ($viewer.HorizontalOffset -gt 0 -and $viewer.ComputedHorizontalScrollBarVisibility -eq 'Visible') 'Narrow table scrolls horizontally to its last result column'
+ }
+}
+$c.MoreActionsExpander.IsExpanded=$false;$window.UpdateLayout();Check (-not $c.SecondaryActionsPanel.IsVisible) 'Collapsing More hides additional actions'
+$window.Width=1120;$window.Height=800;$c.MoreActionsExpander.IsExpanded=$true
 # Render the actual interface, not a mockup.
 $window.UpdateLayout();$bitmap=[Windows.Media.Imaging.RenderTargetBitmap]::new([int]$window.ActualWidth,[int]$window.ActualHeight,96,96,[Windows.Media.PixelFormats]::Pbgra32);$bitmap.Render($window)
 $encoder=[Windows.Media.Imaging.PngBitmapEncoder]::new();$encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap));$path=Join-Path $data 'modern-ui.png';$stream=[IO.File]::Create($path);try{$encoder.Save($stream)}finally{$stream.Dispose()}

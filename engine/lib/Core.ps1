@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Legacy.Templates.ps1')
 . (Join-Path $PSScriptRoot 'Sources.ps1')
 . (Join-Path $PSScriptRoot 'Readiness.ps1')
@@ -8,6 +8,9 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Templates.Registry.ps1')
 . (Join-Path $PSScriptRoot 'Templates.Json.ps1')
 . (Join-Path $PSScriptRoot 'ApprovedCatalogue.ps1')
+. (Join-Path $PSScriptRoot 'Detection.Generated.ps1')
+. (Join-Path $PSScriptRoot 'App.Options.ps1')
+. (Join-Path $PSScriptRoot 'Package.Cleanup.ps1')
 
 function Initialize-AF([string]$Root, [string]$DataDirectory = '') {
     $script:AFRoot = Assert-AppForgePlainPath $Root -Directory
@@ -19,6 +22,7 @@ function Initialize-AF([string]$Root, [string]$DataDirectory = '') {
     $script:AFDatabase = Join-Path $script:AppForgeRoot 'state.sqlite'
     if (-not ('AppForgeGui.Sqlite' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'Sqlite.cs') }
     [AppForgeGui.Sqlite]::Initialize($script:AFDatabase,[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'schema.sql')))
+    $null=Invoke-AFDb 'CREATE TABLE IF NOT EXISTS package_archives(release_id TEXT PRIMARY KEY,archived_at TEXT NOT NULL)' @{}
     $schema = Invoke-AFDb 'SELECT version FROM schema_info' @{}
     if ($schema.Rows.Count -ne 1 -or $schema.Rows[0]['version'] -ne 1) { throw 'Unsupported SQLite schema version.' }
     $script:AFConfigPath = Join-Path $script:AppForgeRoot 'configuration.json'
@@ -84,7 +88,12 @@ function Convert-AFApp($Raw) {
         $default = if ($field -eq 'trustedPublishers') { @() } elseif ($field -in @('uninstallPrevious','selected')) { $false } elseif ($field -eq 'intent') { 'required' } else { '' }
         $normalized | Add-Member -NotePropertyName $field -NotePropertyValue (Get-AppForgeProperty $Raw $field $default) -Force
     }
+    $null=Get-AFAppOptions $Raw
+    foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath')){if($null -ne $Raw.PSObject.Properties[$field]){$normalized|Add-Member $field (Get-AppForgeProperty $Raw $field $null) -Force}}
     $normalized.trustedPublishers = @($normalized.trustedPublishers | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $output=[string](Get-AppForgeProperty $Raw 'detectionOutput' 'script')
+    if($output -notin @('script','native')){throw 'Detection output must be script or native.'}
+    if($output -eq 'native'){$normalized|Add-Member detectionOutput $output -Force}
     if ($normalized.trustedPublishers.Count -gt 20 -or @($normalized.trustedPublishers | Where-Object { $_.Length -gt 300 -or $_ -match '[\x00-\x1f*?]' }).Count) { throw 'Authenticode publishers require exact names without wildcards.' }
     if ($normalized.intent -notin @('required','available','uninstall')) { throw 'Invalid Intune assignment intent.' }
     foreach ($id in @($normalized.pilotGroupId,$normalized.supersededAppId)) { if ($id -and $id -notmatch '^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$') { throw 'Invalid Intune app or group GUID.' } }
@@ -170,6 +179,10 @@ function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode
     }
     if ($copy.detectionType -eq 'script') { $copy.detectionType = 'file'; $copy.detectionPath = '%ProgramFiles%\AppForge-placeholder.exe' }
     $templates = New-AppForgeTemplates $copy
+    if((Get-AppForgeProperty $App 'detectionOutput' 'script') -eq 'native'){
+        $rule=New-AFNativeDetectionRule $App $Version $ResolvedMsiProductCode
+        if($rule){$templates['detection-rule.json']=$rule|ConvertTo-Json -Depth 8}
+    }
     if($App.detectionType -eq 'file'){
         # Some applications expose display text such as "Release 0.85" instead
         # of a numeric ProductVersion. Use the numeric Windows version resource

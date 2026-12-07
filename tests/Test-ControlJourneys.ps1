@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'));$engine=Join-Path $root 'engine'
@@ -26,7 +26,7 @@ $timer.Add_Tick({
   $script:Editor.tabs.SelectedIndex=0;$script:Editor.window.UpdateLayout()
   foreach($toggle in @($script:Editor.enabled,$script:Editor.auto)){
    $label=Find-RenderedLabel $toggle ([string]$toggle.Content)
-   Check ($label -and $label.Foreground.ToString() -eq '#FFE6EDF5') ('Actual rendered toggle label has light text: '+$toggle.Content)
+   Check ($label -and $label.Foreground.ToString() -eq $script:Console.window.FindResource('UiText').ToString()) ('Actual rendered toggle label uses readable theme text: '+$toggle.Content)
   }
   Render $script:Editor.window 'application-labels'
   $script:Editor.tabs.SelectedIndex=1;$script:Editor.window.UpdateLayout()

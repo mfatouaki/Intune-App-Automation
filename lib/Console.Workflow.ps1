@@ -1,4 +1,4 @@
-# Application-centric workflow, shared by the UI and offline validation.
+﻿# Application-centric workflow, shared by the UI and offline validation.
 function Get-ConsoleAppProgress($Entry,$Reports,[string]$Name){
     $rows=@($Reports|Where-Object {
         $id=[string](Get-AppForgeProperty $_ 'appId' '')
@@ -55,7 +55,7 @@ function Update-ConsoleAppDetails {
         $label=if($known.Count){$known[0].displayName}else{$group.id}
         $label+' ('+$group.intent+$(if(Get-AppForgeProperty $group 'exclude' $false){', excluded'}else{''})+')'
     })
-    $c.AppDetailText.Text=$progress.mode+' | '+$row.context+' | '+$progress.status+"`n"+$progress.detail+$(if($groupNames.Count){"`nGroups: "+($groupNames -join '; ')}else{"`nNo deployment group configured."})
+    $c.AppDetailText.Text=$(if($progress.mode -eq $progress.status){$progress.status}else{$progress.mode+' | '+$progress.status})+' | '+$row.context+"`n"+$progress.detail+$(if($groupNames.Count){"`nGroups: "+($groupNames -join '; ')}else{"`nNo deployment group configured."})
 }
 function Update-ConsoleSourceVisibility {
     $type=Get-ConsoleEditorValue 'sourceType'

@@ -7,7 +7,8 @@ function Get-AFBundledProfiles {
     $configuredPath=Join-Path $script:AFRoot 'catalogue\configured-apps.json'
     $stamp=[string](Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks
     if(Test-Path -LiteralPath $configuredPath -PathType Leaf){$stamp+='|'+(Get-Item -LiteralPath $configuredPath).LastWriteTimeUtc.Ticks}
-    if (-not $script:AFProfileCache -or $script:AFProfileCache.Path -cne $path -or $script:AFProfileCache.Stamp -ne $stamp) {
+    $cached=Get-Variable AFProfileCache -Scope Script -ErrorAction SilentlyContinue
+    if (-not $cached -or -not $cached.Value -or $cached.Value.Path -cne $path -or $cached.Value.Stamp -ne $stamp) {
         $document=[IO.File]::ReadAllText($path)|ConvertFrom-Json
         $profiles=@($document.apps)
         if(Test-Path -LiteralPath $configuredPath -PathType Leaf){

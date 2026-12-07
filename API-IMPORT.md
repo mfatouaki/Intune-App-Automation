@@ -1,38 +1,57 @@
-# Import a catalogue and automate its updates
+﻿# Catalogue imports and adapters
 
-## Start with the included profiles
+Open **Add from catalogue**. This is the single catalogue editor: **New application**, **Edit**, **Delete**, **Import JSON**, and **Import API**. All entries appear, including incomplete ones. Select an entry to see precisely what is missing. Only complete entries can be added to Applications.
 
-In the console, click **Import JSON** and choose `profiles/ready-catalogue.json`. This imports all 34 configured profiles at once, preserving existing applications and connection settings. They are tracked with automatic publication off. They contain packaging configuration; this does not mean every current vendor installer has been tested.
+Imports update `state/catalogue.json`, not `apps.json`. They never download installers, install software, connect to Intune or enable publication. Existing IDs are kept by default. Edit them in the catalogue, or use `-ReplaceExisting` explicitly in the CLI. Catalogue deletion does not delete configured applications or Intune deployments. Existing configured applications are independent snapshots: use Configure to change their settings.
 
-Choose **Configure → Deployment** for each app, assign your Intune groups and their required/available/uninstall intent. **Check versions** discovers the current release. **Package** downloads, verifies and packages it. Enable **Auto update** and use **Run updates** to publish it. Export a task under Automation for unattended runs.
+## Supported formats
 
-## Import from an HTTPS API
+| Adapter | Input | Result |
+|---|---|---|
+| profiles | Our app JSON, array, or `{ "schemaVersion": 1, "apps": [...] }` | Editable complete or incomplete profiles |
+| winget | WinGet installer manifests converted to JSON, or `package` plus `installers` metadata | Source ID, installer type, explicit silent switches and MSI Product Code when present |
+| intuneget | Public definitions JSON; optional local releases JSON for informational version/hash | WinGet source, silent arguments, real installed-file identity; imported trust candidates require review |
+| auto | Detects the above | Same adapters |
 
-Close the console while importing. Open PowerShell in the extracted app folder:
+WinGet YAML and search-only results require conversion or richer metadata first. Unknown formats with `id`, `name`, `publisher`, `version`, `url`, `sha256` become incomplete references; a fixed installer URL is not a version-aware update feed. Additional providers need an explicit field mapping; there is no universal API schema.
+
+Exact matches to an included reviewed WinGet profile reuse its local reviewed configuration. External scripts and IntuneGet marker detection are never reused. An observed installer URL or publisher display name does not prove domain or Authenticode trust. IntuneGet signatures and release approvals are informational here, not our approval.
+
+## Use JSON files
+
+Select multiple files with **Import JSON**. One file per application or one file with all applications both work.
 
 ```powershell
-# Replace this illustrative URL with your actual compatible catalogue endpoint.
-.\Import-CatalogueApi.ps1 -ApiUrl 'https://catalogue.example.com/ready-profiles.json'
+.\Import-AppProfile.ps1 -ProfilePath .\my-app.json
+.\Import-AppProfile.ps1 -ProfilePath .\winget-manifests.json -Format winget
+# Explicitly replace existing catalogue IDs; deployment snapshots remain unchanged.
+.\Import-AppProfile.ps1 -ProfilePath .\revised-apps.json -ReplaceExisting
 ```
 
-Open `IntuneAppAutomation.exe` afterwards. The imported profiles appear in Applications. The API must return a complete application object, or an object containing an `apps` array, in this tool's profile format. The included `profiles/ready-catalogue.json` shows the exact format and can be hosted on your own HTTPS endpoint. That endpoint is not bundled or hosted by this application.
+## Convert without importing
 
-The importer downloads JSON only. It validates all entries before saving, rejects duplicate IDs within the feed, retains existing settings on repeated imports, and clears automatic-publication settings and targets for new apps. No installer is downloaded or executed during import. Limits: 500 profiles, 1 MB, UTF-8 JSON; use a final HTTPS URL returning HTTP 200 directly. Authenticated catalogue APIs, redirects, pagination and provider-specific schema conversion are not supported by this importer.
+```powershell
+.\Convert-Catalogue.ps1 -InputPath .\definitions.json -Format intuneget -OutputPath .\adapted.json
+# Optional informational release metadata:
+.\Convert-Catalogue.ps1 -InputPath .\definitions.json -Format intuneget -ReleasesPath .\releases.json -OutputPath .\adapted-with-versions.json
+```
 
-## Which APIs work?
+Then import the adapted JSON in the catalogue. Existing output files are not overwritten.
 
-| API response | How it is used |
-|---|---|
-| Complete profiles matching `ready-catalogue.json` | Import directly with `Import-CatalogueApi.ps1`. |
-| Vendor release JSON with version, download URL and SHA-256 | Use as an individual application's `source`, with field names and optional installer filters. Add install/uninstall, detection and trust settings to the profile. |
-| WinGet manifests | Use a WinGet ID in a configured profile. A raw manifest catalogue is not a direct bulk profile import. |
-| GitHub releases | Use the official repository and installer asset pattern in a configured profile. |
-| Evergreen or RuckZuck product APIs | A provider adapter or conversion is required; their product schemas are not this tool's profile schema. Remote PowerShell recipes are not executed during catalogue import. |
+## HTTPS API
 
-A version/download API alone cannot describe every application's silent commands, installation context, uninstall, detection and approved publisher. Therefore there is no supported operation that converts any arbitrary public API into hundreds of automatically deployable apps.
+Enter a final HTTPS JSON URL in the catalogue and format detection is automatic, or run:
 
-## What updates after import?
+```powershell
+.\Import-CatalogueApi.ps1 -ApiUrl 'https://catalogue.example.com/apps.json' -Format auto
+.\Convert-Catalogue.ps1 -ApiUrl 'https://catalogue.example.com/apps.json' -OutputPath .\adapted.json
+```
 
-Import copies profiles into `apps.json` once. Subsequent update runs consult **each application's source**, compare its version with Intune, download/verify/package newer releases and publish according to your groups and automatic setting. Importing a catalogue is not a live catalogue subscription: new catalogue entries or changed commands require another import or a deliberate profile edit. Reimport does not overwrite existing managed app settings.
+The example domain is illustrative. Public IntuneGet definitions:
+https://raw.githubusercontent.com/ugurkocde/IntuneGet/main/lib/curated-catalog/definitions.json
 
-See [PROFILE-GUIDE.md](PROFILE-GUIDE.md) for the supported JSON fields and installer selection examples.
+Limits: 500 apps, 1 MB per file/response/store, UTF-8 JSON, HTTP 200, 15-second timeout. Only JSON/text responses; no redirects, embedded credentials, authenticated APIs, pagination or executable/archive endpoints. Obey corporate proxy policy. The adapters do not follow installer URLs.
+
+## Finish and activate
+
+Edit missing silent arguments, uninstall identity/arguments, file/registry/MSI detection, approved download domains and exact Authenticode publishers. Review the imported trust checkbox. Select complete applications, then **Add selected**. Tracking is on and automatic publication is off. Configure your groups and enable Auto update when ready. The existing Check ? Package ? Run updates workflow then uses the same engine.
