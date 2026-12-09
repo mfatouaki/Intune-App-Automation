@@ -35,7 +35,7 @@ Check ($body.largeIcon.type -eq 'image/png' -and [Convert]::FromBase64String($bo
 Check ($body.installExperience.deviceRestartBehavior -eq 'suppress') 'Restart customisation reaches Graph'
 $app.architecture='x86';$app.minimumOS='v10_22H2'
 $body=New-AFIntuneBody $release 'test' @{name='fixture.intunewin';setupFile='Install-Application.cmd'}
-Check ($body.applicableArchitectures -eq 'x86' -and $body.rules[0].runAs32Bit -and $body.minimumSupportedOperatingSystem.v10_22H2) 'x86 and Win10 native requirements'
+Check ($body.applicableArchitectures -eq 'x86,x64' -and $body.allowedArchitectures -eq 'x86,x64' -and $body.rules[0].runAs32Bit -and $body.minimumSupportedOperatingSystem.v10_22H2) 'x86 and Win10 native requirements'
 $native=New-AFNativeDetectionRule $app '1.0.0'
 Check $native.check32BitOn64System 'Native detection uses the 32-bit view for x86'
 # Graph fixtures test real relationship and preflight functions; no tenant or credentials.

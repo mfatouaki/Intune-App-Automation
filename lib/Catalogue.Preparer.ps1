@@ -46,11 +46,13 @@ function New-CataloguePreparedProfile($Record,[string]$SignaturePolicy='wingetSi
     $name=([string](Get-AppForgeProperty $manifest 'PackageName' '')).Trim()
     if(-not $name -or -not $publisher){throw 'Application name and publisher metadata are required.'}
     $installers=Get-CatalogueMergedInstallers $manifest
-    $selected=$null;$context='system';$reasons=[Collections.Generic.List[string]]::new()
+    $selected=$null;$context='system';$architecture='x64';$reasons=[Collections.Generic.List[string]]::new()
     foreach($scope in @('system','user')){
+      # x86 runs on x64 Windows: use it only when this scope has no x64/neutral installer.
+      foreach($arch in @('x64','x86')){
         $families=@('msi','wix','inno','nullsoft','burn')|Where-Object {$wanted=$_;@($installers|Where-Object {$_.InstallerType -eq $wanted}).Count -gt 0}
         foreach($family in $families){
-            $recipe=[pscustomobject]@{installerType=$(if($family -in @('msi','wix')){'msi'}else{'exe'});installerFamily=$family;architecture='x64';runAsAccount=$scope;installerLocale=''}
+            $recipe=[pscustomobject]@{installerType=$(if($family -in @('msi','wix')){'msi'}else{'exe'});installerFamily=$family;architecture=$arch;runAsAccount=$scope;installerLocale=''}
             try{
                 $candidate=Select-AFWinGetInstaller $installers $recipe
                 $uri=[Uri]([string]$candidate.InstallerUrl)
@@ -65,17 +67,19 @@ function New-CataloguePreparedProfile($Record,[string]$SignaturePolicy='wingetSi
                 $arguments=Get-AFInstallerArguments $candidate
                 $identity=if($family -in @('msi','wix')){$null}else{Get-AFManifestIdentity $candidate}
                 $minimumOS=Get-CatalogueMinimumOS $candidate
-                $selected=$candidate;$context=$scope
+                $selected=$candidate;$context=$scope;$architecture=$arch
                 break
             }catch{
                 if($_.Exception.Message -notmatch '(?i)incompatible with the configured language'){$reasons.Add($_.Exception.Message)}
             }
         }
         if($selected){break}
+      }
+      if($selected){break}
     }
     if(-not $selected){
         $reason=@($reasons.ToArray()|Select-Object -Unique) -join ' | '
-        if(-not $reason){$reason='No supported x64/neutral EXE or MSI installer with a known silent strategy.'}
+        if(-not $reason){$reason='No supported x64, x86 or neutral EXE or MSI installer with a known silent strategy.'}
         throw $reason
     }
     $type=if($family -in @('msi','wix')){'msi'}else{'exe'}
@@ -94,7 +98,7 @@ function New-CataloguePreparedProfile($Record,[string]$SignaturePolicy='wingetSi
     $profile=[pscustomobject]@{
         id=$localId;name=$name;publisher=$publisher;description=[string](Get-AppForgeProperty $manifest 'ShortDescription' '')
         source=@{type='winget';id=$id;versionDiscovery='microsoftIndex';installerLocale=$locale}
-        context=$context;architecture='x64';minimumOS=$minimumOS
+        context=$context;architecture=$architecture;minimumOS=$minimumOS
         installation=$install;detection=$detection;detectionOutput=$(if($type -eq 'msi'){'native'}else{'script'})
         signaturePolicy=$SignaturePolicy;allowedDownloadHosts=$hosts;trustedPublishers=@()
         enabled=$false;autoPublish=$false;groups=@();intuneAppId=''
@@ -151,7 +155,8 @@ function Update-AFWingetCatalogue($Store,[string]$Root,[string]$State,[int]$Limi
         foreach($identity in @(Get-AppForgeProperty $Store 'deletedSources' @())){$parts=([string]$identity).Split('|');if($parts.Count -gt 1){$known[$parts[1]]=$true}}
         $deletedIds=@(Get-AppForgeProperty $Store 'deletedIds' @())
         $report=Join-Path $Root 'catalogue\preparation-report.json'
-        if([IO.File]::Exists($report)){foreach($item in @(([IO.File]::ReadAllText($report)|ConvertFrom-Json).entries)){if($item.packageId){$known[([string]$item.packageId).ToLowerInvariant()]=$true}}}
+        # Packages rejected only by the former x64-only rule are prepared again: x86 installers are now accepted.
+        if([IO.File]::Exists($report)){foreach($item in @(([IO.File]::ReadAllText($report)|ConvertFrom-Json).entries)){if($item.packageId -and [string]$item.reason -notlike 'No supported x64/neutral*'){$known[([string]$item.packageId).ToLowerInvariant()]=$true}}}
         # Packages already rejected at the same version are not fetched again.
         $memory=@{}
         if([IO.File]::Exists($memoryPath)){foreach($property in ([IO.File]::ReadAllText($memoryPath)|ConvertFrom-Json).PSObject.Properties){$memory[$property.Name]=[string]$property.Value}}
