@@ -1,2 +1,14 @@
 # Output folder
 output/
+
+# Runtime data: credentials, tenant IDs, logs, downloaded installers and packages.
+# Recreated automatically on first start (Initialize-AF).
+state/
+*.lock
+
+# Local backups of your own configuration
+apps.json.bak*
+
+# Local smoke-test output (logs, state database)
+diagnostics/
+

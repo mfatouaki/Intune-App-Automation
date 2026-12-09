@@ -20,6 +20,7 @@ function Resolve-AppForgeSource($Recipe,[string]$WorkDirectory) {
                 $result=Resolve-AFPrimarySource $candidate $WorkDirectory
                 if((Convert-AppForgeVersion $result.version) -lt (Convert-AppForgeVersion $Recipe.version)){throw 'Source downgrade from the approved alternate rejected.'}
                 $result.provenance='Approved alternate source / '+$result.provenance
+                $result.isFallback=$true
                 return $result
             }catch{if(-not (Test-AFSourceFallbackEligible $_.Exception.Message)){throw};$details.Add($_.Exception.Message)}
         }

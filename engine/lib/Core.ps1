@@ -1,11 +1,13 @@
 ﻿$ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Legacy.Templates.ps1')
 . (Join-Path $PSScriptRoot 'Sources.ps1')
+. (Join-Path $PSScriptRoot 'Trust.ps1')
 . (Join-Path $PSScriptRoot 'Readiness.ps1')
 . (Join-Path $PSScriptRoot 'Deployments.ps1')
 . (Join-Path $PSScriptRoot 'Credentials.ps1')
 . (Join-Path $PSScriptRoot 'Recovery.ps1')
 . (Join-Path $PSScriptRoot 'Templates.Registry.ps1')
+. (Join-Path $PSScriptRoot 'Templates.Registered.ps1')
 . (Join-Path $PSScriptRoot 'Templates.Json.ps1')
 . (Join-Path $PSScriptRoot 'ApprovedCatalogue.ps1')
 . (Join-Path $PSScriptRoot 'Detection.Generated.ps1')
@@ -69,6 +71,11 @@ function Save-AFConfig($Config, [int]$ExpectedRevision) {
     } finally { $engineLock.Dispose() }
 }
 function Convert-AFApp($Raw) {
+    $signaturePolicy=[string](Get-AppForgeProperty $Raw 'signaturePolicy' 'exactPublishers')
+    $installerFamily=[string](Get-AppForgeProperty $Raw 'installerFamily' '')
+    if($signaturePolicy -notin @('exactPublishers','wingetSigned')){throw 'Unknown installer signature policy.'}
+    if($installerFamily -and $installerFamily -notin @('msi','wix','inno','nullsoft','burn','exe')){throw 'Unsupported installer family.'}
+    if($signaturePolicy -eq 'wingetSigned' -and ($Raw.sourceType -ne 'winget' -or -not $installerFamily)){throw 'The signed WinGet policy requires a WinGet source and an explicit installer family.'}
     $discovery=[string](Get-AppForgeProperty $Raw 'versionDiscovery' '')
     if($discovery -notin @('','microsoftIndex')){throw 'Invalid version discovery method.'}
     $registryName=[string](Get-AppForgeProperty $Raw 'registryDisplayName' '')
@@ -83,6 +90,23 @@ function Convert-AFApp($Raw) {
     # Explicit PSADT opt-in, not the legacy default.
     if ($null -eq $rawCopy.PSObject.Properties['usePsadt']) { $rawCopy | Add-Member -NotePropertyName usePsadt -NotePropertyValue $false }
     $normalized = Convert-AppForgeRecipe $rawCopy $null
+    if($signaturePolicy -ne 'exactPublishers'){$normalized|Add-Member signaturePolicy $signaturePolicy -Force}
+    if($installerFamily){$normalized|Add-Member installerFamily $installerFamily -Force}
+    $settingsMode=[string](Get-AppForgeProperty $Raw 'installerSettingsMode' 'fixed')
+    $identitySource=[string](Get-AppForgeProperty $Raw 'registeredIdentitySource' 'fixed')
+    if($settingsMode -notin @('fixed','manifest') -or $identitySource -notin @('fixed','manifest')){throw 'Installer settings/identity source must be fixed or manifest.'}
+    if(($settingsMode -eq 'manifest' -or $identitySource -eq 'manifest') -and ($Raw.sourceType -ne 'winget' -or -not $installerFamily)){throw 'Manifest-driven settings require WinGet and an explicit installer family.'}
+    if($settingsMode -eq 'manifest'){$normalized|Add-Member installerSettingsMode $settingsMode -Force}
+    $registered=Get-AppForgeProperty $Raw 'registeredIdentity' $null
+    if($registered){
+        if($Raw.detectionType -ne 'registry' -or $registryName){throw 'Registered detection cannot be combined with another registry strategy.'}
+        $registered=Convert-AFRegisteredIdentity $registered
+        $uninstallMode=[string](Get-AppForgeProperty $Raw 'registeredUninstallMode' 'family')
+        if($uninstallMode -notin @('family','fixed') -or ($uninstallMode -eq 'family' -and $installerFamily -notin @('inno','nullsoft','burn','msi','wix')) -or ($uninstallMode -eq 'fixed' -and -not $Raw.uninstallArgs)){throw 'Registered uninstall needs a supported installer family or exact silent arguments.'}
+        $normalized|Add-Member registeredIdentity $registered -Force
+        $normalized|Add-Member registeredUninstallMode $uninstallMode -Force
+        if($identitySource -eq 'manifest'){$normalized|Add-Member registeredIdentitySource $identitySource -Force}
+    }elseif($identitySource -eq 'manifest'){throw 'Manifest identity requires registered vendor detection.'}
     if ($scriptDetection) { $normalized.detectionType = 'script'; $normalized.detectionPath = [string](Get-AppForgeProperty $Raw 'detectionPath' '') }
     foreach ($field in @('trustedPublishers','detectionScriptPath','detectionScriptSha256','pilotGroupId','intent','supersededAppId','uninstallPrevious','selected','versionPattern')) {
         $default = if ($field -eq 'trustedPublishers') { @() } elseif ($field -in @('uninstallPrevious','selected')) { $false } elseif ($field -eq 'intent') { 'required' } else { '' }
@@ -91,6 +115,9 @@ function Convert-AFApp($Raw) {
     $null=Get-AFAppOptions $Raw
     foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath')){if($null -ne $Raw.PSObject.Properties[$field]){$normalized|Add-Member $field (Get-AppForgeProperty $Raw $field $null) -Force}}
     $normalized.trustedPublishers = @($normalized.trustedPublishers | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $sourceManifest=[string](Get-AppForgeProperty $Raw 'localSourceManifest' 'latest.json')
+    if($sourceManifest -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.json$'){throw 'Local/SMB manifest must be a simple JSON filename.'}
+    if($null -ne $Raw.PSObject.Properties['localSourceManifest']){$normalized|Add-Member localSourceManifest $sourceManifest -Force}
     $output=[string](Get-AppForgeProperty $Raw 'detectionOutput' 'script')
     if($output -notin @('script','native')){throw 'Detection output must be script or native.'}
     if($output -eq 'native'){$normalized|Add-Member detectionOutput $output -Force}
@@ -171,7 +198,10 @@ function Get-AFAppHash($App) {
 function Get-AppForgeAllowedHosts($Recipe) {
     return @(([string]$Recipe.downloadHosts).Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
 }
-function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode='') {
+function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode='', [string]$ResolvedDetectionVersion='') {
+    $detectionVersion=if($ResolvedDetectionVersion){$ResolvedDetectionVersion}else{[string](Get-AppForgeProperty (Get-AppForgeProperty $App 'registeredIdentity' $null) 'targetVersion' $Version)}
+    if(-not $detectionVersion){$detectionVersion=$Version}
+    $null=Convert-AppForgeVersion $detectionVersion
     $copy = $App | ConvertTo-Json -Depth 20 | ConvertFrom-Json
     if ($copy.detectionType -eq 'msi' -and $copy.productCode -ceq 'auto') {
         if ($ResolvedMsiProductCode -notmatch '^\{[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\}$') { throw 'Automatic MSI detection requires the verified installer Product Code.' }
@@ -180,7 +210,7 @@ function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode
     if ($copy.detectionType -eq 'script') { $copy.detectionType = 'file'; $copy.detectionPath = '%ProgramFiles%\AppForge-placeholder.exe' }
     $templates = New-AppForgeTemplates $copy
     if((Get-AppForgeProperty $App 'detectionOutput' 'script') -eq 'native'){
-        $rule=New-AFNativeDetectionRule $App $Version $ResolvedMsiProductCode
+        $rule=New-AFNativeDetectionRule $App $detectionVersion $ResolvedMsiProductCode
         if($rule){$templates['detection-rule.json']=$rule|ConvertTo-Json -Depth 8}
     }
     if($App.detectionType -eq 'file'){
@@ -209,8 +239,8 @@ if ($installed -notmatch '^\s*\d+(?:\.\d+){0,3}(?:\s|$)') {
         if ($errors.Count) { throw 'Invalid detection script.' }
         $templates['Detect-App.ps1'] = $text
     }
-    if(Get-AppForgeProperty $App 'registryDisplayName' ''){
-        $registryTemplates=New-AFRegistryTemplates $App;foreach($key in $registryTemplates.Keys){$templates[$key]=$registryTemplates[$key]}
+    if((Get-AppForgeProperty $App 'registryDisplayName' '') -or (Get-AppForgeProperty $App 'registeredIdentity' $null)){
+        $registryTemplates=if(Get-AppForgeProperty $App 'registeredIdentity' $null){New-AFRegisteredTemplates $App}else{New-AFRegistryTemplates $App};foreach($key in $registryTemplates.Keys){$templates[$key]=$registryTemplates[$key]}
         if($App.usePsadt){
             $old='Start-ADTProcess -FilePath ([Environment]::ExpandEnvironmentVariables('+(Convert-AppForgeLiteral $copy.uninstallPath)+')) -ArgumentList '+(Convert-AppForgeLiteral $copy.uninstallArgs)
             $new='Start-ADTProcess -FilePath (Join-Path $env:SystemRoot ''System32\WindowsPowerShell\v1.0\powershell.exe'') -ArgumentList (''-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'' + (Join-Path $PSScriptRoot ''Uninstall-Vendor.ps1'') + ''"'')'
@@ -220,7 +250,8 @@ if ($installed -notmatch '^\s*\d+(?:\.\d+){0,3}(?:\s|$)') {
     }
     $result = @{}
     foreach ($key in $templates.Keys) {
-        $text = ([string]$templates[$key]).Replace('__APPFORGE_VERSION__',$Version)
+        $target=if($key -eq 'Detect-App.ps1'){$detectionVersion}else{$Version}
+        $text = ([string]$templates[$key]).Replace('__APPFORGE_VERSION__',$target)
         # New packages use the current product branding. Existing immutable
         # releases retain their own launchers and are supported by content reading.
         $name=$key.Replace('Install-AppForge.cmd','Install-Application.cmd').Replace('Uninstall-AppForge.cmd','Uninstall-Application.cmd')

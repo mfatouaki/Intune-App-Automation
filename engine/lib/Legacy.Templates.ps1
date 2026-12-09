@@ -20,7 +20,14 @@ function Convert-AppForgeVersion([string]$Value) {
 }
 
 function Convert-AppForgeLiteral([string]$Value) {
-    return "'" + $Value.Replace("'", "''") + "'"
+    # PowerShell also recognises typographic apostrophes as quote delimiters.
+    # Escape every recognised single quote while preserving the vendor's text.
+    $literal = $Value.Replace("'", "''")
+    foreach ($code in @(0x2018, 0x2019, 0x201A, 0x201B)) {
+        $quote = [string][char]$code
+        $literal = $literal.Replace($quote, $quote + $quote)
+    }
+    return "'" + $literal + "'"
 }
 
 function Assert-AppForgePath([string]$Path) {
@@ -140,7 +147,7 @@ function Convert-AppForgeRecipe($Raw, $Previous) {
         if ($result.packageId -notmatch '^[a-zA-Z0-9][a-zA-Z0-9+_-]*(?:\.[a-zA-Z0-9][a-zA-Z0-9+_-]*)+$' -or $result.packageId.Length -gt 120 -or -not $result.downloadHosts -or ($result.installerLocale -and $result.installerLocale -notmatch '^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$')) { throw 'A valid WinGet ID, approved hosts and optional installer language are required.' }
     }
     if ($result.sourceType -eq 'local') {
-        if ($result.localSourceFolder -notmatch '^[a-zA-Z]:\\[^<>:"|?*]+$' -or [IO.Path]::GetFullPath($result.localSourceFolder).TrimEnd('\') -eq [IO.Path]::GetPathRoot($result.localSourceFolder).TrimEnd('\')) { throw 'Select a dedicated local feed folder, not a drive root or UNC path.' }
+        $result.localSourceFolder=Assert-AFSourcePath $result.localSourceFolder -SyntaxOnly
     }
     $result.suspended = (Get-AppForgeProperty $Raw 'suspended' $false) -eq $true
     $result.monitored = (Get-AppForgeProperty $Raw 'monitored' $false) -eq $true

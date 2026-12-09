@@ -1,30 +1,51 @@
-# Add an application once, automate future updates
+# Configure once, automate later updates
 
-The console and scheduled worker use the same `apps.json`. Application profiles are data, not separate PowerShell scripts. The delivery's `profiles` folder contains 34 self-contained configured profiles exported from the enterprise catalogue. Configuration completeness does not certify every vendor's current installer.
+Application profiles are JSON data. The console and scheduled engine use the same selected configurations in `apps.json`. The bundled [ready catalogue](catalogue/ready-catalogue.json) contains 5,139 complete configurations, independently of your deployment settings.
 
-## Add a known app
+## Add or change an application
 
-Choose **Add from catalogue**. Add, edit, delete or import application metadata there. Imports stay in the catalogue, including incomplete entries; they do not activate tracking or publication. Select complete entries and click **Add selected** to create deployment configurations. Existing applications, credentials and groups are preserved. Catalogue changes do not silently rewrite previously configured deployment snapshots.
+Open **Add from catalogue**. Create, edit, delete or import profiles there; select complete entries and choose **Add selected**. Choose **Configure** on an existing selected application to change its automation settings. Imported catalogue changes do not silently rewrite existing deployments.
 
-Choose **Configure**, set your Intune groups and deployment intents, and enable automatic publication when appropriate. **Check versions** reads the source. **Package** downloads and verifies the installer. **Publish** creates a newer Intune Win32 version with supersedence and your assignments. Scheduled Publish runs reuse that configuration. Intune performs installation on devices.
+One file per app, an array, or `{ "schemaVersion": 1, "apps": [...] }` all work. No separate profile dropdown or per-app PowerShell script is needed.
 
-Command-line import is also available:
+The required information is:
 
-```powershell
-.\Import-AppProfile.ps1 -ProfilePath .\profiles\notepad.json
-```
+- Stable local ID, name, publisher, installation context and architecture.
+- A source that exposes a comparable version, a setup URL/file and SHA-256.
+- Silent installation and uninstall strategy.
+- Real installed-product detection.
+- Approved download domains and exact signers, or the explicitly activated signed-WinGet policy for its eligible primary source.
 
-## Add your own app
+Select groups and required/available/uninstall intents separately. Tracking, automatic publication and retention are independent switches.
 
-Copy an existing profile, or start with [vendor-catalogue.json](examples/vendor-catalogue.json) for an MSI and [apps-notepad-ready.json](examples/apps-notepad-ready.json) for a GitHub-hosted EXE. A file can contain one application object or an `apps` array. Replace the identity, source, commands, detection and approved domains/publishers. Import it through the same button. No script edits are required for supported settings.
+## Dynamic WinGet profiles
 
-MSI profiles can use Product Code detection with `productCode: "auto"`; the engine reads the actual Product Code from each downloaded MSI. EXEs need vendor-specific silent install and uninstall commands plus file or registry version detection. A source URL and an installation command alone cannot describe an EXE's uninstall and detection behaviour.
+A WinGet ID resolves the current Microsoft index version, then its official installer manifest. Architecture, context, installer family and locale select exactly one applicable installer. Conflicting variants stop for review.
 
-## Select an installer from a vendor catalogue
+In Packaging, **manifest** arguments refresh from the chosen official manifest. Supported family defaults apply when the manifest omits standard quiet switches. Switch to **fixed** to enter your custom arguments. Registered identity can likewise follow the manifest or use a fixed real vendor identity.
 
-Supported sources are WinGet IDs, official GitHub repositories, HTTPS JSON feeds, compatible Evergreen JSON endpoints and local feeds. A version feed must expose a numeric version and a download URL. Every package also needs a trusted upstream SHA-256 and an approved Authenticode publisher.
+Changes to approved download domains, installer family, prerequisites or minimum Windows requirements require review. Resolved commands and identity are recorded in the release; changed settings prevent reuse of incompatible cached packages.
 
-For a JSON array, specify exact installer filters. If the array is nested, set `itemsPath`; leave it blank for a root array. Field names and filter values match the feed's actual data. The following is an illustrative source configuration, not a live vendor endpoint:
+The JSON's recorded catalogue version is informational. It does not pin the next update to an old download URL.
+
+## Detection of pre-existing installations
+
+| Method | Identity and comparison |
+|---|---|
+| MSI | Packaging extracts the verified setup's actual ProductCode and ProductVersion. Native Intune detection can use that identity. |
+| Registered EXE | Our generated script reads the vendor's standard HKLM/HKCU uninstall entries, matching an exact product key/name and optional publisher. It compares DisplayVersion. |
+| File | Reads the actual installed binary's version resource. |
+| Registry | Reads a real vendor version key/value, or a configured anchored product-name search. |
+
+The source release version and the installed-product version may differ. Manifest-declared DisplayVersion or the actual MSI ProductVersion supplies the detection target when available. They are recorded separately from the source version. Numeric versions must be comparable; ambiguous product matches fail safely.
+
+`detectionOutput: "native"` selects supported native Intune rules. Registered-product searches use generated PowerShell scripts. Detection does not depend on a private installation marker. User-context profiles must identify the user's installation, rather than a machine-only location.
+
+Registered uninstall resolves the real vendor uninstall command. It uses QuietUninstallString, a real MSI GUID, or an explicitly supported silent family strategy. Generic shell launchers and paths outside the configured installation context are rejected. Other EXEs need their exact uninstall path and arguments.
+
+## Vendor JSON and GitHub sources
+
+For an HTTPS JSON feed, specify the actual fields and exact selectors:
 
 ```json
 {
@@ -38,43 +59,32 @@ For a JSON array, specify exact installer filters. If the array is nested, set `
 }
 ```
 
-The resolver requires exactly one match. It does not guess between machine/user, stable/beta or MSI/EXE variants. Use the editor's JSON filter field to adjust the selector if a source changes.
+The URL above is illustrative. An empty `itemsPath` selects a root array. Exactly one installer must match. A fixed download URL or arbitrary HTML page alone is insufficient.
 
-`type: "evergreen"` uses this same JSON resolver; set the URL, fields and filters to match the chosen endpoint. It does not install or execute the Evergreen PowerShell module. Some Evergreen entries lack a trusted checksum: those entries can expose versions but cannot be packaged through this path until a suitable trusted hash source is supplied. There is no promise that every Evergreen entry is immediately usable.
+GitHub sources use the configured official repository, release asset pattern and its trusted checksum/digest. Declare allowed installer hosts and exact approved publishers.
 
-## Explicit alternate sources
+## Local or SMB source
 
-An application may contain up to three `fallbackSources` with the same shape as `source`, e.g. a WinGet ID backed up by the publisher's official GitHub release:
+Place the entitled/internal setup in a dedicated folder such as `\\server\software\AccountingApp`, with `latest.json`:
 
 ```json
-"fallbackSources": [
-  {
-    "type": "github",
-    "url": "https://github.com/notepad-plus-plus/notepad-plus-plus",
-    "assetPattern": "npp.*.Installer.x64.exe"
-  }
-]
+{
+  "version": "2.4.0",
+  "installer": "AccountingApp-2.4.0.msi",
+  "sha256": "REPLACE_WITH_THE_ACTUAL_64_CHARACTER_SHA256"
+}
 ```
 
-Configure only sources for the same product, installer type and installation context. Alternatives reuse the application's approved publishers, download domains, install commands and detection. Temporary metadata failures and eligible missing-source errors permit fallback; hash, signature, identity or installer ambiguity errors do not. HTTP 403 policy blocks are not bypassed. The editor preserves alternate-source settings; edit their list in JSON when necessary.
+Use a relative EXE/MSI filename of the configured type, exact approved signer, silent commands and real detection. The task account must read the share. State and credentials stay in a separate local folder. The older `appforge-update.json` filename remains supported for existing configurations.
 
-## What was taken from the evaluated tools
+## Alternate sources
 
-- WinGet: catalogue-backed version, installer selection and manifest checksums.
-- Evergreen: publisher-oriented metadata discovery, adapted through declarative JSON field selection.
-- RuckZuck: reusable packaging-profile concept. Its downloaded scripts are not imported or executed; automatic RuckZuck API ingestion is not implemented here.
-- IntuneGet: separation of discovery, packaging and publication, per-app update settings, group assignments and supersedence. Its expired catalogue and private QA infrastructure are not dependencies of this tool.
+Up to three explicit `fallbackSources` may describe the same product and context. Temporary eligible metadata failures may use a fallback. Hash, signature, identity or installer ambiguity failures do not. Policy HTTP 403 blocks are not bypassed.
 
-This revision uses the existing PowerShell/Graph engine and original adapter code; it does not embed the evaluated applications' source code. PSADT remains disabled in this simple update worker; the separate PSADT-JSON package remains independently usable.
+Fallbacks require exact signer pins. Manifest-driven settings require the primary official WinGet source; using a fallback with such settings stops for review. Use a reviewed fixed configuration when you need multiple providers.
 
-## Generated detection
+## Additions without downloading installers
 
-The JSON `detection` object describes real vendor installation identity, so already-installed software is recognised without an automation marker. Choose:
+`Build-ReadyCatalogue.ps1` prepares complete-only profiles from an existing WinGet JSONL metadata export. `Convert-Catalogue.ps1` adapts supported JSON and exports complete profiles by default. Unresolved metadata is kept separately. These utilities are available for your own controlled validation environment; they were not executed during final assembly.
 
-- `msi`: a real Product Code plus version; `auto` reads that identity during later packaging.
-- `registry`: the vendor's version key and value; an anchored installed-product name pattern can search standard uninstall registrations.
-- `file`: the actual installed binary and its version resource.
-
-`detectionOutput: "script"` is the default. The generated PowerShell script outputs detection only when the installed version is at least the packaged version. `detectionOutput: "native"` generates an Intune MSI, registry or file rule. Native file rules compare FileVersion; script detection also supports ProductVersion/numeric resource fallbacks. An anchored registry search uses script detection even with native selected. User context uses user installation identity; do not use machine-only paths for it.
-
-The tool generates detection from this metadata, not from foreign scripts. A missing identity cannot be reliably invented from an installer URL. The catalogue lists it as missing until you supply it.
+Configuration completeness does not prove vendor installer behaviour or an Authenticode signature. These are verified during real packaging and your deployment validation.

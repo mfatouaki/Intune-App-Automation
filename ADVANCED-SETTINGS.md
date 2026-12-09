@@ -50,7 +50,7 @@ Use **Appearance → Windows / Dark / Light**. Windows follows the signed-in acc
 
 ## Catalogue imports
 
-The provider dropdown has been removed. **Import JSON** selects local files; **Import API** reads an HTTPS JSON metadata URL. The format is detected automatically. Internal adapters still support our schema, WinGet JSON and IntuneGet metadata; external scripts are not reused. Importing never enables publication or downloads installers.
+The provider dropdown has been removed. **Import JSON** selects local files; **Import API** reads an HTTPS JSON metadata URL. The format is detected automatically. Internal adapters support our schema, WinGet JSON and compatible external declarative metadata; external scripts are not reused. Importing never enables publication or downloads installers.
 
 ## Retention preview and recovery
 

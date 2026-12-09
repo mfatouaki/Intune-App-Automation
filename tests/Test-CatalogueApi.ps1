@@ -1,4 +1,4 @@
-﻿# Metadata transport contracts only: no internet request.
+# Metadata transport contracts only: no internet request.
 [CmdletBinding()]
 param()
 $ErrorActionPreference='Stop'
@@ -13,7 +13,7 @@ foreach($url in @('http://example.com/apps.json','https://user:password@example.
 Check ((Assert-ConsoleCatalogueUri 'https://example.com/apps.json').Scheme -eq 'https') 'HTTPS JSON endpoint accepted'
 $stream=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes('{"id":"example"}'))
 try{Check ((Read-ConsoleCatalogueStream $stream) -eq '{"id":"example"}') 'UTF-8 metadata read'}finally{$stream.Dispose()}
-$stream=[IO.MemoryStream]::new((New-Object byte[] 1048577))
+$stream=[IO.MemoryStream]::new((New-Object byte[] 67108865))
 try{Reject {Read-ConsoleCatalogueStream $stream} 'Oversized response rejected while reading'}finally{$stream.Dispose()}
 $stream=[IO.MemoryStream]::new([byte[]]@(255,255))
 try{Reject {Read-ConsoleCatalogueStream $stream} 'Invalid UTF-8 rejected'}finally{$stream.Dispose()}

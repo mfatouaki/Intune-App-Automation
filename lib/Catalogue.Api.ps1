@@ -9,7 +9,7 @@ function Read-ConsoleCatalogueStream([IO.Stream]$Stream){
     $buffer=New-Object byte[] 8192;$memory=[IO.MemoryStream]::new()
     try{
         while(($count=$Stream.Read($buffer,0,$buffer.Length)) -gt 0){
-            if($memory.Length+$count -gt 1048576){throw 'Catalogue API response exceeds 1 MB.'}
+            if($memory.Length+$count -gt 67108864){throw 'Catalogue API response exceeds 64 MB.'}
             $memory.Write($buffer,0,$count)
         }
         if(-not $memory.Length){throw 'Catalogue API returned an empty response.'}
@@ -19,14 +19,14 @@ function Read-ConsoleCatalogueStream([IO.Stream]$Stream){
 function Get-ConsoleCatalogueJson([uri]$Uri){
     $request=[Net.HttpWebRequest]::Create($Uri)
     $request.Method='GET';$request.Accept='application/json';$request.AllowAutoRedirect=$false
-    $request.Timeout=15000;$request.ReadWriteTimeout=15000
+    $request.Timeout=30000;$request.ReadWriteTimeout=30000
     $request.AutomaticDecompression=[Net.DecompressionMethods]::GZip -bor [Net.DecompressionMethods]::Deflate
     $response=$null;$stream=$null
     try{
         $response=$request.GetResponse()
         if([int]$response.StatusCode -ne 200){throw 'Catalogue API must return HTTP 200 directly; use its final HTTPS URL.'}
         if($response.ContentType -notmatch '^(application/(?:[\w.+-]*\+)?json|text/plain)(?:;|$)'){throw 'Catalogue API must return JSON metadata (application/json or text/plain).'}
-        if($response.ContentLength -gt 1048576){throw 'Catalogue API response exceeds 1 MB.'}
+        if($response.ContentLength -gt 67108864){throw 'Catalogue API response exceeds 64 MB.'}
         $stream=$response.GetResponseStream()
         return Read-ConsoleCatalogueStream $stream
     }finally{if($stream){$stream.Dispose()};if($response){$response.Dispose()}}

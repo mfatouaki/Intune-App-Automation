@@ -1,57 +1,54 @@
-﻿# Catalogue imports and adapters
+# Catalogue files and API imports
 
-Open **Add from catalogue**. This is the single catalogue editor: **New application**, **Edit**, **Delete**, **Import JSON**, and **Import API**. All entries appear, including incomplete ones. Select an entry to see precisely what is missing. Only complete entries can be added to Applications.
+Open **Add from catalogue**. **Import JSON** selects one or several files. **Import API** accepts a final HTTPS URL returning JSON metadata directly. Format detection is automatic; there is no provider selector.
 
-Imports update `state/catalogue.json`, not `apps.json`. They never download installers, install software, connect to Intune or enable publication. Existing IDs are kept by default. Edit them in the catalogue, or use `-ReplaceExisting` explicitly in the CLI. Catalogue deletion does not delete configured applications or Intune deployments. Existing configured applications are independent snapshots: use Configure to change their settings.
+## Supported data
 
-## Supported formats
+| Input | Adapted information |
+|---|---|
+| Our app object, array, or `schemaVersion/apps` document | Editable configuration profiles. |
+| WinGet installer metadata in JSON | Package ID, installer family, quiet switches and real MSI/registered product identity when unambiguous. |
+| External declarative definitions | Supported source, command, identity and trust candidate fields. |
+| Vendor version/URL JSON | Observed version, URL and SHA-256 when supplied. A version-aware feed still needs configuring. |
+| Static recipe metadata | Selected unambiguous literal values; remote scripts are discarded. |
 
-| Adapter | Input | Result |
-|---|---|---|
-| profiles | Our app JSON, array, or `{ "schemaVersion": 1, "apps": [...] }` | Editable complete or incomplete profiles |
-| winget | WinGet installer manifests converted to JSON, or `package` plus `installers` metadata | Source ID, installer type, explicit silent switches and MSI Product Code when present |
-| intuneget | Public definitions JSON; optional local releases JSON for informational version/hash | WinGet source, silent arguments, real installed-file identity; imported trust candidates require review |
-| auto | Detects the above | Same adapters |
+Unsupported formats need another explicit field mapping. A search-only list is not a ready packaging catalogue. WinGet YAML must be converted to JSON for catalogue import; the update engine independently reads the official YAML manifest during version discovery.
 
-WinGet YAML and search-only results require conversion or richer metadata first. Unknown formats with `id`, `name`, `publisher`, `version`, `url`, `sha256` become incomplete references; a fixed installer URL is not a version-aware update feed. Additional providers need an explicit field mapping; there is no universal API schema.
+The adapters do not execute downloaded recipes or reuse their detection/uninstall scripts. Extracted constant metadata is validated by our own profile and template logic.
 
-Exact matches to an included reviewed WinGet profile reuse its local reviewed configuration. External scripts and IntuneGet marker detection are never reused. An observed installer URL or publisher display name does not prove domain or Authenticode trust. IntuneGet signatures and release approvals are informational here, not our approval.
+## Persistence and review
 
-## Use JSON files
+Imports add new entries and enrich matching entries using exact package ID, context and architecture. Existing commands, names, detection and approved trust lists are preserved; conflicts are recorded rather than silently applied. New domain/publisher candidates require explicit review.
 
-Select multiple files with **Import JSON**. One file per application or one file with all applications both work.
+The default view and **Export complete profiles** contain only complete entries. **Include incomplete applications** opens preparation entries with the exact missing fields. Those entries cannot be activated until completed.
+
+Local edits and deletions survive bundled-catalogue upgrades. `state/catalogue.json` stores local changes and tombstones, rather than copying the entire bundled catalogue. Selected deployments in `apps.json` are independent snapshots.
+
+Importing metadata does not download an installer, execute external scripts, contact Intune, enable automatic publication or activate local trust policy.
+
+## Limits
+
+- Up to **20,000 catalogue profiles** and **64 MB** per JSON file/API response/store.
+- UTF-8 JSON; HTTPS; direct HTTP 200; `application/json`, compatible JSON media types or `text/plain`.
+- **30-second** network/read timeout.
+- No redirects, embedded credentials, authenticated APIs or automatic pagination.
+- Executable, script and archive endpoints are rejected; installer URLs are not followed during import.
+- Selected automation configurations are separately limited to 2,000 apps and 16 MB.
+
+Corporate proxy restrictions remain applicable. Use the final direct JSON URL. Serve your own ready JSON through an approved HTTPS endpoint if you need a maintained internal catalogue.
+
+## CLI equivalents
+
+Run these yourself only in your approved environment:
 
 ```powershell
-.\Import-AppProfile.ps1 -ProfilePath .\my-app.json
-.\Import-AppProfile.ps1 -ProfilePath .\winget-manifests.json -Format winget
-# Explicitly replace existing catalogue IDs; deployment snapshots remain unchanged.
-.\Import-AppProfile.ps1 -ProfilePath .\revised-apps.json -ReplaceExisting
+.\Import-AppProfile.ps1 -ProfilePath .\ready.json -EnrichExisting
+.\Import-CatalogueApi.ps1 -ApiUrl 'https://catalogue.example.com/apps.json' -EnrichExisting
+.\Convert-Catalogue.ps1 -InputPath .\metadata.json -OutputPath .\ready.json
 ```
 
-## Convert without importing
+The API URL above is an example. CLI imports preserve existing entries unless enrichment or replacement is explicitly selected. Conversion exports complete profiles by default; `-IncludeIncomplete` explicitly exports drafts.
 
-```powershell
-.\Convert-Catalogue.ps1 -InputPath .\definitions.json -Format intuneget -OutputPath .\adapted.json
-# Optional informational release metadata:
-.\Convert-Catalogue.ps1 -InputPath .\definitions.json -Format intuneget -ReleasesPath .\releases.json -OutputPath .\adapted-with-versions.json
-```
+## Activation
 
-Then import the adapted JSON in the catalogue. Existing output files are not overwritten.
-
-## HTTPS API
-
-Enter a final HTTPS JSON URL in the catalogue and format detection is automatic, or run:
-
-```powershell
-.\Import-CatalogueApi.ps1 -ApiUrl 'https://catalogue.example.com/apps.json' -Format auto
-.\Convert-Catalogue.ps1 -ApiUrl 'https://catalogue.example.com/apps.json' -OutputPath .\adapted.json
-```
-
-The example domain is illustrative. Public IntuneGet definitions:
-https://raw.githubusercontent.com/ugurkocde/IntuneGet/main/lib/curated-catalog/definitions.json
-
-Limits: 500 apps, 1 MB per file/response/store, UTF-8 JSON, HTTP 200, 15-second timeout. Only JSON/text responses; no redirects, embedded credentials, authenticated APIs, pagination or executable/archive endpoints. Obey corporate proxy policy. The adapters do not follow installer URLs.
-
-## Finish and activate
-
-Edit missing silent arguments, uninstall identity/arguments, file/registry/MSI detection, approved download domains and exact Authenticode publishers. Review the imported trust checkbox. Select complete applications, then **Add selected**. Tracking is on and automatic publication is off. Configure your groups and enable Auto update when ready. The existing Check ? Package ? Run updates workflow then uses the same engine.
+Select complete entries and **Add selected**. Configure your groups and review commands/detection before enabling **Auto update**. Exact signer pins remain mandatory when configured; imported metadata cannot relax them. The optional signed-WinGet policy is enabled locally in Connection, independently of imports.

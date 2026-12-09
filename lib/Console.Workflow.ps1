@@ -63,10 +63,41 @@ function Update-ConsoleSourceVisibility {
     if($type -in @('json','evergreen')){$visible+=@('sourceUrl','versionField','urlField','hashField','itemsPath','sourceSelection')}
     elseif($type -eq 'github'){$visible+=@('sourceUrl','assetPattern','versionPattern')}
     elseif($type -eq 'winget'){$visible+=@('sourceUrl','versionDiscovery','installerLocale')}
-    elseif($type -eq 'local'){$visible+=@('sourceUrl')}
-    foreach($name in @('sourceUrl','assetPattern','versionPattern','versionDiscovery','installerLocale','versionField','urlField','hashField','itemsPath','sourceSelection')){
+    elseif($type -eq 'local'){$visible+=@('sourceUrl','localManifest')}
+    foreach($name in @('sourceUrl','assetPattern','versionPattern','versionDiscovery','installerLocale','localManifest','versionField','urlField','hashField','itemsPath','sourceSelection')){
         $visibility=if($name -in $visible){'Visible'}else{'Collapsed'}
         $script:Editor.fields[$name].Visibility=$visibility
         $script:Editor.labels[$name].Visibility=$visibility
     }
+    Update-ConsolePackagingVisibility
+}
+function Update-ConsolePackagingVisibility {
+    if(-not $script:Editor -or -not $script:Editor.fields.ContainsKey('signaturePolicy')){return}
+    $fields=$script:Editor.fields
+    $winget=(Get-ConsoleEditorValue 'sourceType') -eq 'winget'
+    $detect=Get-ConsoleEditorValue 'detectionType'
+    $method=Get-ConsoleEditorValue 'uninstallMethod'
+    $registered=$detect -eq 'registered'
+    if(-not $winget){
+        $fields.signaturePolicy.SelectedItem='exactPublishers'
+        $fields.installArgsMode.SelectedItem='fixed'
+        $fields.identitySource.SelectedItem='fixed'
+    }
+    $fields.signaturePolicy.IsEnabled=$winget
+    $fields.installArgsMode.IsEnabled=$winget
+    $fields.identitySource.IsEnabled=$winget
+    $map=@{
+        installerFamily=($winget -or $registered);installArgsMode=$winget
+        registeredKeys=$registered;registeredName=$registered;registeredPublisher=$registered;identitySource=($registered -and $winget)
+        uninstallArgsMode=($method -eq 'registered');uninstallPath=($method -eq 'path' -and (Get-ConsoleEditorValue 'installerType') -eq 'exe')
+        displayNamePattern=($method -eq 'registry');productCode=($detect -eq 'msi')
+        detectionPath=($detect -in @('file','registry'));detectionValue=($detect -in @('registry','registered'))
+        uninstallArgs=($method -ne 'registered' -or (Get-ConsoleEditorValue 'uninstallArgsMode') -eq 'fixed')
+    }
+    foreach($name in $map.Keys){
+        if($fields.ContainsKey($name)){$visibility=if($map[$name]){'Visible'}else{'Collapsed'};$fields[$name].Visibility=$visibility;$script:Editor.labels[$name].Visibility=$visibility}
+    }
+    $fields.installArgs.IsReadOnly=(Get-ConsoleEditorValue 'installArgsMode') -eq 'manifest'
+    foreach($name in @('registeredKeys','registeredName','registeredPublisher')){$fields[$name].IsReadOnly=$winget -and (Get-ConsoleEditorValue 'identitySource') -eq 'manifest'}
+    $script:Editor.labels.publishers.Text=$(if((Get-ConsoleEditorValue 'signaturePolicy') -eq 'wingetSigned'){'Exact signer pins (optional; any listed names remain mandatory)'}else{'Exact Authenticode publishers (semicolon separated)'})
 }

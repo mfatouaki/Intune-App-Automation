@@ -1,6 +1,8 @@
 ﻿# Metadata providers. No installer or downloaded script is executed here.
 . (Join-Path $PSScriptRoot 'Sources.Cache.ps1')
 . (Join-Path $PSScriptRoot 'Sources.Index.ps1')
+. (Join-Path $PSScriptRoot 'Sources.Network.ps1')
+. (Join-Path $PSScriptRoot 'Sources.Manifest.ps1')
 function Get-AppForgeToolkitInventory([string]$Folder) {
     $root = Assert-AppForgePlainPath $Folder -Directory
     $queue = [Collections.Generic.Queue[string]]::new(); $queue.Enqueue($root)
@@ -183,47 +185,16 @@ function Convert-AppForgeYamlScalar([string]$Value) {
     if ($value -match '^[!&*|>{\[]' -or $value -match '\s+#' -or $value -match '[\x00-\x1f]') { throw 'Complex YAML scalar is unsupported. Use another source.' }
     return $value
 }
+function Get-AFWingetManifestPath([string]$Id) {
+    return 'manifests/' + $Id.Substring(0,1).ToLowerInvariant() + '/' + ($Id.Split('.') -join '/')
+}
 function Read-AppForgeWingetInstallers([string]$Yaml) {
-    # Strict subset, not a general YAML interpreter.
-    $root = @{}; $items = [Collections.Generic.List[object]]::new()
-    $installer = $null; $inInstallers = $false; $entryIndent = -1; $propertyIndent = -1
-    $keys = @('Architecture','InstallerType','Scope','InstallerLocale','InstallerUrl','InstallerSha256')
-    foreach ($line in ($Yaml -split '\r?\n')) {
-        if ($line.Contains([string][char]9)) { throw 'Unsupported YAML indentation.' }
-        if (-not $line.Trim() -or $line.TrimStart().StartsWith('#')) { continue }
-        if ($line -match '^Installers:\s*$') { $inInstallers = $true; continue }
-        if ($line -match '^([a-zA-Z][a-zA-Z0-9]*):\s*(.*)$') {
-            $inInstallers = $false; $key = $Matches[1]; $value = $Matches[2]
-            if ($key -in $keys -or $key -in @('PackageIdentifier','PackageVersion')) {
-                if ($root.ContainsKey($key)) { throw 'Duplicate root YAML key.' }
-                $root[$key] = Convert-AppForgeYamlScalar $value
-            }
-            continue
-        }
-        if (-not $inInstallers) { continue }
-        if ($line -match '^(\s*)-\s+([a-zA-Z][a-zA-Z0-9]*):\s*(.*)$') {
-            $indent = $Matches[1].Length; $key = $Matches[2]; $value = $Matches[3]
-            if ($entryIndent -eq -1) { $entryIndent = $indent; $propertyIndent = $indent + 2 }
-            if ($indent -ne $entryIndent) { continue }
-            $installer = @{}; $items.Add($installer)
-            if ($key -in $keys) { $installer[$key] = Convert-AppForgeYamlScalar $value }
-            continue
-        }
-        if ($installer -and $line -match '^(\s+)([a-zA-Z][a-zA-Z0-9]*):\s*(.*)$') {
-            $indent = $Matches[1].Length; $key = $Matches[2]; $value = $Matches[3]
-            if ($indent -ne $propertyIndent -or $key -notin $keys) { continue }
-            if ($installer.ContainsKey($key)) { throw 'Duplicate installer YAML key.' }
-            $installer[$key] = Convert-AppForgeYamlScalar $value
-        }
-    }
-    if (-not $items.Count) { throw 'No installers found in the WinGet manifest.' }
-    foreach ($item in $items) { foreach ($key in $keys) { if (-not $item.ContainsKey($key) -and $root.ContainsKey($key)) { $item[$key] = $root[$key] } } }
-    return @{ packageId = $root.PackageIdentifier; version = $root.PackageVersion; installers = @($items.ToArray()) }
+    return Read-AFWinGetManifest $Yaml
 }
 . (Join-Path $PSScriptRoot 'Scoop.ps1')
 . (Join-Path $PSScriptRoot 'Sources.Feed.ps1')
 function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
-    $sourceHash = ''; $url = ''; $localFile = ''; $provenance = ''
+    $sourceHash = ''; $url = ''; $localFile = ''; $provenance = ''; $authority=$null; $installerMetadata=$null
     $version = [string]$Recipe.version; $allowed = Get-AppForgeAllowedHosts $Recipe
     switch ($Recipe.sourceType) {
         'scoop' {
@@ -286,7 +257,7 @@ function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
         }
         'winget' {
             $id = [string]$Recipe.packageId
-            $path = 'manifests/' + $id.Substring(0,1).ToLowerInvariant() + '/' + ($id.Split('.') -join '/')
+            $path = Get-AFWingetManifestPath $id
             $api = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/' + $path + '?ref=master'
             if((Get-AppForgeProperty $Recipe 'versionDiscovery' '') -eq 'microsoftIndex'){$version=Get-AFIndexedWingetVersion $id $WorkDirectory}else{
             $entries = (Read-AppForgePublicText $api @('api.github.com') $WorkDirectory) | ConvertFrom-Json
@@ -298,26 +269,16 @@ function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
             $manifestUrl = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/' + $path + '/' + $version + '/' + $id + '.installer.yaml'
             $manifest = Read-AppForgeWingetInstallers (Read-AppForgePublicText $manifestUrl @('raw.githubusercontent.com') $WorkDirectory)
             if ($manifest.packageId -cne $id -or $manifest.version -cne $version) { throw 'WinGet manifest identity or version differs from the request.' }
-            $types = if ($Recipe.installerType -eq 'msi') { @('msi','wix') } else { @('exe','inno','nullsoft','burn') }
-            $scope=if((Get-AFRunAsAccount $Recipe) -eq 'user'){'user'}else{'machine'}
-            $installerCandidates = @($manifest.installers | Where-Object { $_.Architecture -eq (Get-AppForgeProperty $Recipe 'architecture' 'x64') -and $_.InstallerType -in $types -and ($_.Scope -eq $scope -or ($scope -eq 'machine' -and -not $_.Scope)) -and (-not $Recipe.installerLocale -or $_.InstallerLocale -eq $Recipe.installerLocale) })
-            $unique = @($installerCandidates | Group-Object { ([string]$_.InstallerUrl) + '|' + ([string]$_.InstallerSha256).ToLowerInvariant() } | ForEach-Object { $_.Group[0] })
-            if ($unique.Count -ne 1) { throw ('WinGet '+(Get-AppForgeProperty $Recipe 'architecture' 'x64')+' installer '+$scope+' is ambiguous or incompatible. Choose the context, language, installer type or another source.') }
-            $url = [string]$unique[0].InstallerUrl; $sourceHash = [string]$unique[0].InstallerSha256
+            $installerMetadata=Select-AFWinGetInstaller $manifest.installers $Recipe
+            $url = [string]$installerMetadata.InstallerUrl; $sourceHash = [string]$installerMetadata.InstallerSha256
             if ($sourceHash -notmatch '^[a-fA-F0-9]{64}$') { throw 'WinGet SHA-256 is missing.' }
-            $provenance = 'Microsoft WinGet community catalog / ' + $id + ' (community source)'
+            $authority=@{provider='winget';manifestUrl=$manifestUrl;packageId=$id;version=$version;sha256=$sourceHash.ToLowerInvariant();family=[string]$installerMetadata.InstallerType}
+            $provenance = 'WinGet / ' + $id
         }
         'local' {
-            $folder = Assert-AppForgePlainPath ([string]$Recipe.localSourceFolder) -Directory
-            $feedPath = Assert-AppForgePlainPath (Join-Path $folder 'appforge-update.json')
-            if (-not (Test-Path -LiteralPath $feedPath -PathType Leaf) -or (Get-Item -LiteralPath $feedPath).Length -gt 1048576) { throw 'Local appforge-update.json is missing or exceeds the size limit.' }
-            $feed = [IO.File]::ReadAllText($feedPath) | ConvertFrom-Json
-            $version = ([string]$feed.version).Trim()
-            if ([string]$feed.installer -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\.(exe|msi)$' -or [IO.Path]::GetExtension([string]$feed.installer) -ine ('.' + $Recipe.installerType)) { throw 'The local feed must name a single EXE/MSI file in the selected folder.' }
-            $localFile = Assert-AppForgePlainPath (Join-Path $folder ([string]$feed.installer))
-            if (-not $localFile.StartsWith($folder + '\',[StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $localFile -PathType Leaf)) { throw 'Installer missing or outside the approved local feed directory.' }
-            $sourceHash = [string](Get-AppForgeProperty $feed 'sha256' '')
-            $provenance = 'Approved local update feed'
+            $feed=Get-AFLocalFeed $Recipe
+            $version=$feed.version;$localFile=$feed.installer;$sourceHash=$feed.sha256
+            $provenance='Configured local/SMB update feed'
         }
         default { throw 'Unsupported update source.' }
     }
@@ -326,7 +287,7 @@ function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
     if ($url) { $null = Assert-AppForgeDownloadUri $url $allowed }
     $pinned = [string](Get-AppForgeProperty $Recipe 'expectedInstallerSha256' '')
     if ($pinned -and $sourceHash -and $pinned -ine $sourceHash) { throw 'The new version does not match the pinned SHA-256. Review the configuration.' }
-    return @{ version = $version; url = $url; localFile = $localFile; sha256 = $(if ($pinned) { $pinned.ToLowerInvariant() } else { $sourceHash.ToLowerInvariant() }); provenance = $provenance; allowedHosts = $allowed }
+    return @{ version = $version; url = $url; localFile = $localFile; sha256 = $(if ($pinned) { $pinned.ToLowerInvariant() } else { $sourceHash.ToLowerInvariant() }); provenance = $provenance; allowedHosts = $allowed;authority=$authority;installerMetadata=$installerMetadata }
 }
 . (Join-Path $PSScriptRoot 'Sources.Fallback.ps1')
 function Confirm-AppForgeInstaller([string]$Path, $Recipe, $Source) {
@@ -345,53 +306,4 @@ function Confirm-AppForgeInstaller([string]$Path, $Recipe, $Source) {
         if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -cne $publisher) { throw 'Authenticode signature or exact publisher name differs from the approved configuration.' }
     }
     return $hash
-}
-
-function Browse-AppForgeWinget($Payload) {
-    $path = [string](Get-AppForgeProperty $Payload 'path' '')
-    if ($path -notmatch '^manifests/[a-z0-9](?:/[a-zA-Z0-9][a-zA-Z0-9+_.-]{0,119}){0,8}$' -or $path.Length -gt 300) { throw 'Invalid WinGet catalog path.' }
-    $work = Assert-AppForgePath (Join-Path $script:AppForgeRoot ('work\w-' + [Guid]::NewGuid().ToString('N').Substring(0,8)))
-    $null = New-Item -ItemType Directory -Path $work -Force
-    $entries = (Read-AppForgePublicText ('https://api.github.com/repos/microsoft/winget-pkgs/contents/' + $path + '?ref=master') @('api.github.com') $work) | ConvertFrom-Json
-    $versions = @($entries | Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(?:\.\d+){0,3}$' })
-    $parts = $path.Split('/')
-    $package = $parts.Count -ge 4 -and $versions.Count -gt 0
-    return @{ path = $path; packageId = $(if ($package) { $parts[2..($parts.Count-1)] -join '.' } else { '' }); isPackage = $package; limited = @($entries).Count -ge 1000; nodes = @($entries | Where-Object { $_.type -eq 'dir' -and $_.name -match '^[a-zA-Z0-9][a-zA-Z0-9+_.-]{0,119}$' } | ForEach-Object { @{ name = [string]$_.name; path = $path + '/' + $_.name } }) }
-}
-
-function Inspect-AppForgeWinget($Payload) {
-    $id = [string]$Payload.packageId
-    if ($id -notmatch '^[a-zA-Z0-9][a-zA-Z0-9+_-]*(?:\.[a-zA-Z0-9][a-zA-Z0-9+_-]*)+$' -or $id.Length -gt 120) { throw 'Invalid WinGet package ID.' }
-    $work = Assert-AppForgePath (Join-Path $script:AppForgeRoot ('work\w-' + [Guid]::NewGuid().ToString('N').Substring(0,8)))
-    $null = New-Item -ItemType Directory -Path $work -Force
-    $path = 'manifests/' + $id.Substring(0,1).ToLowerInvariant() + '/' + ($id.Split('.') -join '/')
-    $browse = Browse-AppForgeWinget @{ path = $path }
-    if (-not $browse.isPackage -or $browse.packageId -cne $id) { throw 'WinGet package not found.' }
-    $version = ($browse.nodes | Where-Object { $_.name -match '^\d+(?:\.\d+){0,3}$' } | Sort-Object { Convert-AppForgeVersion $_.name } -Descending | Select-Object -First 1).name
-    $yaml = Read-AppForgePublicText ('https://raw.githubusercontent.com/microsoft/winget-pkgs/master/' + $path + '/' + $version + '/' + $id + '.installer.yaml') @('raw.githubusercontent.com') $work
-    $manifest = Read-AppForgeWingetInstallers $yaml
-    if ($manifest.packageId -cne $id -or $manifest.version -cne $version) { throw 'Manifest identity differs from the requested app.' }
-    $context=Get-AFRunAsAccount $Payload
-    $scope=if($context -eq 'user'){'user'}else{'machine'}
-    $candidates = @($manifest.installers | Where-Object { $_.Architecture -eq 'x64' -and $_.InstallerType -in @('msi','wix','exe','inno','nullsoft','burn') -and ($_.Scope -eq $scope -or ($scope -eq 'machine' -and -not $_.Scope)) } | Group-Object { $_.InstallerUrl + '|' + $_.InstallerSha256 } | ForEach-Object { $_.Group[0] })
-    # Import chooses the MSI family when an app exposes both MSI and EXE.
-    # The choice is visible in the editor and source resolution stays in that
-    # family afterwards. Never choose an arbitrary URL from multiple variants.
-    $msiCandidates = @($candidates | Where-Object { $_.InstallerType -in @('msi','wix') })
-    if ($msiCandidates.Count) { $candidates = $msiCandidates }
-    if ($candidates.Count -ne 1) {
-        $userOnly=@($manifest.installers | Where-Object { $_.Architecture -eq 'x64' -and $_.Scope -eq 'user' })
-        $code='unsupported'; $reason='No compatible x64 EXE/MSI installer for context '+$context+' in this manifest.'
-        if ($candidates.Count -gt 1) { $code='ambiguous'; $reason='Multiple x64 installers are available for context '+$context+'. Use a source matching the required installer variant.' }
-        elseif ($userOnly.Count -and $context -eq 'system') { $code='user-only'; $reason='User-only installer: select User context in the catalog and try again.' }
-        if (Get-AppForgeProperty $Payload 'reportCompatibility' $false) { return @{ supported=$false; code=$code; reason=$reason; availableVersion=$version; packageId=$id } }
-        throw $reason
-    }
-    $candidate = $candidates[0]
-    if ($candidate.InstallerSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Manifest SHA-256 is missing.' }
-    $uri = [Uri]$candidate.InstallerUrl
-    $null = Assert-AppForgeDownloadUri $candidate.InstallerUrl @($uri.DnsSafeHost)
-    $type = if ($candidate.InstallerType -in @('msi','wix')) { 'msi' } else { 'exe' }
-    $args = if($type -eq 'msi'){'/qn /norestart'}else{switch ($candidate.InstallerType) { 'inno' { '/VERYSILENT /NORESTART' }; 'nullsoft' { '/S' }; default { '' } }}
-    return @{ supported=$true; profile = @{ id = ($id -replace '[^a-zA-Z0-9_-]','-').ToLowerInvariant(); name = $id; vendor = $id.Split('.')[0]; version = '0.0.0'; description = 'Imported WinGet manifest. Review publisher and vendor prerequisites before enabling preparation.'; sourceType = 'winget'; packageId = $id; installerLocale = $candidate.InstallerLocale; installerType = $type; installerName = 'setup.' + $type; installArgs = $args; downloadHosts = (@($uri.DnsSafeHost,'github.com','release-assets.githubusercontent.com','objects.githubusercontent.com') | Select-Object -Unique) -join ', '; usePsadt = $false; updatePolicy = 'prepare'; detectionType = $(if($type -eq 'msi'){'msi'}else{'file'}); productCode = $(if($type -eq 'msi'){'auto'}else{''}); detectionPath = ''; uninstallPath = ''; uninstallArgs = '' }; availableVersion = $version; installerSha256 = $candidate.InstallerSha256; note = 'MSI imports include silent commands and automatic Product Code detection. EXE imports need vendor-specific detection/uninstall settings. Approve the publisher in either case. No installer has been downloaded.' }
 }

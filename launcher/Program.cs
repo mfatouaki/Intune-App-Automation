@@ -10,8 +10,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Intune App Automation")]
 [assembly: AssemblyDescription("Portable Windows launcher for Intune App Automation")]
 [assembly: AssemblyProduct("Intune App Automation")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 internal static class Program
 {

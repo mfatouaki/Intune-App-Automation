@@ -58,6 +58,8 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         $null = New-Item -ItemType Directory -Path $work
         Set-AFJob $jobId 'running' 'discover' 'Reading version metadata.'
         $source = Resolve-AppForgeSource $app $work
+        $packageApp=Get-AFResolvedPackageApp $app $source
+        $sourceSettingsHash=Get-AFSourceSettingsHash $packageApp
         $null = Invoke-AFDb 'INSERT OR REPLACE INTO source_observations(app_id,version,installer_sha256,configuration_sha256,provenance,checked_at) VALUES(@app,@version,@hash,@config,@source,@at)' @{ app = $AppId; version = $source.version; hash = [string]$source.sha256; config = Get-AFAppHash $app; source = [string]$source.provenance; at = [DateTime]::UtcNow.ToString('o') }
         if ((Convert-AppForgeVersion $source.version) -lt (Convert-AppForgeVersion $app.version)) { throw 'Source version is below the configured minimum.' }
         if ($DiscoverOnly) {
@@ -72,12 +74,15 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         if ($existing.Count) {
             $release = Get-AFRelease $existing[0]['id'] -Verify
             if ($release.installer_sha256 -ine $source.sha256) { throw 'Source contains a different installer for the same version. Review the configuration explicitly.' }
+            $previousSettings=[string](Get-AppForgeProperty $release.manifest 'sourceSettingsSha256' '')
+            $dynamicSettings=(Get-AppForgeProperty $app 'installerSettingsMode' 'fixed') -eq 'manifest' -or (Get-AppForgeProperty $app 'registeredIdentitySource' 'fixed') -eq 'manifest'
+            if(($previousSettings -and $previousSettings -ine $sourceSettingsHash) -or ($dynamicSettings -and -not $previousSettings)){throw 'Source packaging settings changed for an already prepared version. Review and save the profile before creating another package.'}
             Set-AFJob $jobId 'completed' 'already-prepared' 'Version already prepared and integrity verified.' $release.id
             Clear-AFUpdateFailure $app.id
             return $release
         }
         $tools = Get-AFTools
-        if (-not $app.trustedPublishers.Count) { throw 'Set the approved Authenticode publishers for this application.' }
+        Assert-AFInstallerTrustPolicy $app $source
         $releaseId = [Guid]::NewGuid().ToString('N')
         $directory = Assert-AppForgePath (Join-Path $script:AppForgeRoot ('releases\' + $releaseId))
         $payload = Join-Path $directory 'payload'
@@ -97,7 +102,7 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         $installer = Join-Path $installerDirectory $app.installerName
         Set-AFJob $jobId 'running' 'download' ('Downloading version ' + $source.version)
         if ($source.localFile) {
-            $local = Assert-AppForgePlainPath $source.localFile
+            $local = Assert-AFSourcePath $source.localFile
             if ((Get-Item -LiteralPath $local).Length -gt 536870912) { throw 'Installer exceeds 512 MiB.' }
             Copy-Item -LiteralPath $local -Destination $installer
         } else {
@@ -105,24 +110,30 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
             $null = Invoke-AppForgePublicDownload $source.url (Get-AppForgeAllowedHosts $app) $installer 536870912 1800
         }
         $hash = Confirm-AppForgeInstaller $installer $app $source
-        $signature = Confirm-AFSignature $installer $app.trustedPublishers
+        $signature = Confirm-AFPackageSignature $installer $app $source
         Set-AFJob $jobId 'running' 'package' 'Hash and signature verified. Packaging without running the installer.'
-        $resolvedCode=''
+        $resolvedCode='';$detectionVersion=[string]$source.version
         if ($app.detectionType -eq 'msi' -and $app.productCode -ceq 'auto') {
             $msi=Get-AFMsiIdentity $installer
-            if ((Convert-AppForgeVersion $msi.ProductVersion) -lt (Convert-AppForgeVersion $source.version)) { throw 'MSI ProductVersion is below the source version; configure a vendor-specific detection rule.' }
             $resolvedCode=$msi.ProductCode
+            $detectionVersion=(Convert-AppForgeVersion $msi.ProductVersion).ToString()
+        }elseif(Get-AppForgeProperty $packageApp 'registeredIdentity' $null){
+            $target=[string](Get-AppForgeProperty $packageApp.registeredIdentity 'targetVersion' '')
+            if($target){$detectionVersion=$target}
         }
         $iconPath=[string](Get-AppForgeProperty $app 'iconPath' '')
         if($iconPath){$iconTarget=Join-Path $directory ('app-icon'+[IO.Path]::GetExtension($iconPath));Copy-Item -LiteralPath $iconPath -Destination $iconTarget}
-        $templates = New-AFTemplates $app $source.version $resolvedCode
+        $templates = New-AFTemplates $packageApp $source.version $resolvedCode $detectionVersion
         if($templates.ContainsKey('app.json')){
             $deployment=$templates['app.json']|ConvertFrom-Json
             $deployment.install[0]|Add-Member -NotePropertyName sha256 -NotePropertyValue $hash.ToLowerInvariant() -Force
             $templates['app.json']=$deployment|ConvertTo-Json -Depth 20
         }
         foreach ($name in $templates.Keys) {
-            [IO.File]::WriteAllText((Join-Path $directory $name),$templates[$name],[Text.UTF8Encoding]::new($false))
+            # Windows PowerShell 5.1 needs the UTF-8 BOM to preserve non-ASCII
+            # vendor identities. JSON and batch files retain their existing format.
+            $encoding = [Text.UTF8Encoding]::new($name.EndsWith('.ps1',[StringComparison]::OrdinalIgnoreCase))
+            [IO.File]::WriteAllText((Join-Path $directory $name),$templates[$name],$encoding)
             if ($name -in @('Invoke-AppDeployToolkit.ps1','JsonDeployment.ps1','JsonWorkflow.ps1','app.json','Uninstall-Vendor.ps1','Install-Application.cmd','Uninstall-Application.cmd')) { Copy-Item -LiteralPath (Join-Path $directory $name) -Destination (Join-Path $payload $name) }
         }
         $packageDir = Join-Path $directory 'package'
@@ -140,6 +151,10 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         if ($packages.Count -ne 1 -or $packages[0].Length -eq 0) { throw 'Exactly one intunewin package is required.' }
         $inventory = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { @{ relative = $_.FullName.Substring($directory.Length+1); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } })
         $metadata = @{ schemaVersion = 1; releaseId = $releaseId; app = $app; version = [string]$source.version; packagePath = $packages[0].FullName; packageSha256 = (Get-FileHash -LiteralPath $packages[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant(); installerPath = $installer; installerSha256 = $hash.ToLowerInvariant(); detectionPath = Join-Path $directory 'Detect-App.ps1'; detectionSha256 = (Get-FileHash -LiteralPath (Join-Path $directory 'Detect-App.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); configurationSha256 = $configHash; iconFile=$(if($iconPath){$iconTarget}else{''}); signature = $signature; source = $source.provenance; files = $inventory; createdAt = [DateTime]::UtcNow.ToString('o'); installationTested = $false }
+        $metadata.sourceSettingsSha256=$sourceSettingsHash
+        $metadata.detectionVersion=$detectionVersion
+        $metadata.resolvedApplication=$packageApp
+        $metadata.sourceAuthority=Get-AppForgeProperty $source 'authority' $null
         $json = (Convert-AppForgeCanonicalValue $metadata) | ConvertTo-Json -Depth 35 -Compress
         $metadataHash = Get-AFHash $json
         [IO.File]::WriteAllText((Join-Path $directory 'release.json'),$json,[Text.UTF8Encoding]::new($false))
