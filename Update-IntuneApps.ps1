@@ -9,7 +9,7 @@ param(
     [string]$ResultPath=''
 )
 $ErrorActionPreference='Stop'
-$exitCode=0;$runLock=$null;$loaded=$false;$report=$null;$failure=''
+$exitCode=0;$runLock=$null;$loaded=$false;$report=$null;$failure='';$document=$null
 try{
     . (Join-Path $PSScriptRoot 'lib\Delivery.ps1')
     Assert-UpdateDelivery $PSScriptRoot
@@ -62,6 +62,10 @@ finally{
             $report['error']=$failure
             Write-AppForgeJSON $resultTarget $report
         }catch{Write-Error ('Could not write operation result: '+$_.Exception.Message) -ErrorAction Continue;$exitCode=1}
+    }
+    if($document -and $Mode -in @('Check','Prepare','Publish','Reconcile') -and -not $SaveClientSecret){
+        # A failed notification never changes the run result.
+        try{Send-UpdateTeamsReport $document $report $failure}catch{Write-Warning ('Teams report not sent: '+$_.Exception.Message)}
     }
     if($loaded){Disconnect-AFIntune};if($runLock){$runLock.Dispose()}
 }

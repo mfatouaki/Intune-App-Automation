@@ -80,7 +80,7 @@ function Convert-UpdateApplication($Entry) {
         $raw|Add-Member fallbackSources @(foreach($alternate in $fallbacks){Set-UpdateSourceFields ([pscustomobject]@{}) $alternate}) -Force
     }
     if(-not $profileId -and -not $source){throw ($Entry.id+': specify a profile or update source.')}
-    foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
+    foreach($field in @('cleanup','intuneRetention','assignmentSettings','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
     $raw|Add-Member usePsadt $false -Force
     $raw|Add-Member detectionOutput ([string](Get-AppForgeProperty $Entry 'detectionOutput' 'script')) -Force
     $raw|Add-Member selected $true -Force
@@ -235,4 +235,34 @@ function Invoke-SimpleUpdateCycle($Document,[ValidateSet('Check','Prepare','Publ
         }
     }
     return ,@($results.ToArray())
+}
+
+function Get-UpdateTeamsWebhook($Document) {
+    $url=[string](Get-AppForgeProperty (Get-AppForgeProperty $Document 'reporting' $null) 'teamsWebhookUrl' '')
+    if(-not $url){return $null}
+    $uri=$null
+    # The URL carries its own signature: accept only Microsoft webhook hosts so a typo never sends results elsewhere.
+    if(-not [Uri]::TryCreate($url,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Host -notmatch '\.(logic\.azure\.com|powerplatform\.com|webhook\.office\.com)$'){throw 'reporting.teamsWebhookUrl must be an https Teams Workflows webhook (logic.azure.com, powerplatform.com or webhook.office.com).'}
+    return $uri
+}
+function New-UpdateTeamsMessage($Report,[string]$Failure) {
+    $results=@(Get-AppForgeProperty $Report 'results' @()|ForEach-Object {$_})
+    $counts=@($results|Group-Object status|Sort-Object Name|ForEach-Object {$_.Name+': '+$_.Count}) -join ' | '
+    $rows=@($results|Where-Object {$_.status -notin @('Up to date','Source checked')}|Select-Object -First 30|ForEach-Object {
+        @{type='TextBlock';wrap=$true;spacing='Small';text=('**'+$_.app+'** - '+$_.status+$(if($_.sourceVersion){' '+$_.sourceVersion}else{''})+$(if($_.status -eq 'Error'){': '+$_.detail}else{''}))}
+    })
+    $title='Intune App Automation - '+[string](Get-AppForgeProperty $Report 'mode' '')+$(if($Failure -or @($results|Where-Object status -EQ 'Error').Count){' - attention needed'}else{''})
+    $body=@(@{type='TextBlock';size='Medium';weight='Bolder';wrap=$true;text=$title},@{type='TextBlock';wrap=$true;isSubtle=$true;text=$(if($counts){$counts}else{'No application processed.'})})
+    if($Failure){$body+=@{type='TextBlock';wrap=$true;color='Attention';text=('Run failed: '+$Failure)}}
+    $body+=$rows
+    return @{type='message';attachments=@(@{contentType='application/vnd.microsoft.card.adaptive';content=@{'$schema'='http://adaptivecards.io/schemas/adaptive-card.json';type='AdaptiveCard';version='1.4';body=$body}})}
+}
+function Send-UpdateTeamsReport($Document,$Report,[string]$Failure) {
+    $uri=Get-UpdateTeamsWebhook $Document
+    if(-not $uri){return}
+    $results=@(Get-AppForgeProperty $Report 'results' @()|ForEach-Object {$_})
+    # Quiet runs (everything up to date) send nothing, so the channel only shows changes and failures.
+    if(-not $Failure -and -not @($results|Where-Object {$_.status -notin @('Up to date','Source checked')}).Count){return}
+    $json=(New-UpdateTeamsMessage $Report $Failure)|ConvertTo-Json -Depth 12 -Compress
+    $null=Invoke-RestMethod -Method Post -Uri $uri -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json; charset=utf-8' -MaximumRedirection 0 -TimeoutSec 30 -UseBasicParsing
 }

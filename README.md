@@ -6,9 +6,9 @@ Extract the entire ZIP to a short local folder such as `C:\IntuneUpdates`, then 
 
 ## Start
 
-1. **Connection:** enter your tenant/client IDs and a certificate or client secret. Verify read access, then read your groups. The App Registration needs Graph Application permissions **DeviceManagementApps.ReadWrite.All** and **Group.Read.All**, with administrator consent.
+1. **Connection:** enter your tenant/client IDs and a certificate or client secret. Verify read access, then read your groups. The App Registration needs Graph Application permissions **DeviceManagementApps.ReadWrite.All** and **Group.Read.All**, with administrator consent. To create it in one step, run `.\New-AppRegistration.ps1` from an **elevated** PowerShell and sign in as an administrator who can create applications and grant consent: it creates a non-exportable certificate in `LocalMachine\My`, the App Registration with only those two permissions and admin consent, and fills Connection in `apps.json`. Use `-RunAsAccount DOMAIN\svc-account` when a different account runs the scheduled task.
 2. **Add from catalogue:** search and select applications. The bundled catalogue contains **5,139 configuration-complete profiles**. Adding one enables tracking; automatic publication stays off.
-3. **Configure:** choose your groups and deployment intents. Adjust architecture, Windows requirements, icon, dependencies, commands or detection when needed. An existing Intune application can be linked by its exact Win32 app ID.
+3. **Configure:** choose your groups and deployment intents, plus end-user notifications and, for required installs, an installation deadline (days after publication) and a restart grace period. Adjust architecture, Windows requirements, icon, dependencies, commands or detection when needed. An existing Intune application can be linked by its exact Win32 app ID.
 4. **Check versions:** reads source metadata without contacting Intune or downloading installers.
 5. **Package:** compares against Intune, downloads a newer installer, verifies it and creates `.intunewin` content. It does not publish.
 6. Enable **Auto update** for the chosen applications/groups, then **Run updates** to publish. Intune performs installation on devices.
@@ -34,6 +34,8 @@ Use an official GitHub release, a version-aware HTTPS JSON feed, or a dedicated 
 ## Automation and retention
 
 **Automation** exports Windows Task Scheduler XML; you import it and supply the account password in Task Scheduler. Certificates and client secrets are supported. Save a secret and local trust activation under the Windows account that will run updates. It needs batch-logon rights, script read/state write permissions, network/share/proxy access and certificate private-key access when applicable.
+
+**Teams report:** add `"reporting": {"teamsWebhookUrl": "<url>"}` at the top level of `apps.json`, using the URL of a Teams Workflows "Post to a channel when a webhook request is received" flow. After each Check, Prepare, Publish or Reconcile run, a card lists published, prepared, deferred and failed applications; runs where everything is up to date send nothing. Treat the URL like a password: anyone who has it can post to the channel. A failed notification never changes the run result.
 
 Local package cleanup and Intune version retention are separate under **Configure → Cleanup**. Both start **off**. You choose how many versions to keep; protected or unresolved versions are retained. See [advanced settings](ADVANCED-SETTINGS.md).
 

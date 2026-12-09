@@ -48,7 +48,9 @@ function Resume-AFPublicationAfterSupersedence([string]$ReleaseId) {
         foreach($target in @($targets|Sort-Object exclude -Descending)){
             $null=Get-AFApproval $ReleaseId
             if((Get-AFDeploymentHash (Get-AFApp $release.app_id)) -ine (Get-AFDeploymentHash $app)){throw 'Configuration changed during recovery.'}
-            $assignment=Invoke-AppForgeGraph POST $assignmentPath (New-AFAssignmentBody $target)
+            # The publication row stores group and intent only; settings come from the unchanged app configuration (hash checked above).
+            $configured=@((Get-AFAssignments $app)|Where-Object {$_.groupId -ieq $target.groupId})
+            $assignment=Invoke-AppForgeGraph POST $assignmentPath (New-AFAssignmentBody $(if($configured.Count){$configured[0]}else{$target}))
             if(-not $assignment.id){throw 'Assignment not confirmed. No automatic retry.'}
             $null=Invoke-AFDb 'UPDATE publication_targets SET assignment_id=@assignment WHERE publication_id=@publication AND group_id=@group' @{assignment=$assignment.id;publication=$p.id;group=$target.groupId}
         }

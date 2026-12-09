@@ -12,6 +12,7 @@ function Get-AFAssignments($App) {
         $targets=if($group){@(@{groupId=$group;intent=(Get-AppForgeProperty $App 'intent' 'required');exclude=$false})}else{@()}
     }
     if (@($targets).Count -gt 100) {throw 'Maximum 100 assignments per app.'}
+    $appSettings=Get-AFAssignmentSettings (Get-AppForgeProperty $App 'assignmentSettings' $null)
     $seen=@{};$result=[Collections.Generic.List[object]]::new()
     foreach($target in @($targets)) {
         $group=[string](Get-AppForgeProperty $target 'groupId' '')
@@ -22,7 +23,11 @@ function Get-AFAssignments($App) {
         $group=$group.ToLowerInvariant()
         if($seen.ContainsKey($group)){throw 'A group cannot have conflicting assignments.'}
         $seen[$group]=$true
-        $result.Add([PSCustomObject]@{groupId=$group;intent=$intent;exclude=$exclude})
+        $item=[PSCustomObject]@{groupId=$group;intent=$intent;exclude=$exclude}
+        # Targets already normalized keep their settings; default settings are omitted so existing deployment hashes do not change.
+        $settings=if($null -ne $target.PSObject.Properties['settings']){Get-AFAssignmentSettings $target.settings}else{$appSettings}
+        if($settings -and -not $exclude){$item|Add-Member settings $settings}
+        $result.Add($item)
     }
     return ,@($result.ToArray()|Sort-Object groupId)
 }
@@ -47,8 +52,35 @@ function Get-AFPackageHash($App) {
     }
     return Get-AFAppHash $copy
 }
+function Get-AFAssignmentSettings($Value) {
+    # Returns $null for defaults (show all notifications, install as soon as possible, no restart grace period).
+    if($null -eq $Value){return $null}
+    $notifications=[string](Get-AppForgeProperty $Value 'notifications' 'showAll')
+    $deadline=Get-AppForgeProperty $Value 'deadlineDays' $null
+    $grace=Get-AppForgeProperty $Value 'restartGraceMinutes' $null
+    if($notifications -notin @('showAll','showReboot','hideAll')){throw 'Assignment notifications must be showAll, showReboot or hideAll.'}
+    if($null -ne $deadline -and ($deadline -isnot [int] -and $deadline -isnot [long] -or $deadline -lt 0 -or $deadline -gt 90)){throw 'Installation deadline must be 0 to 90 days.'}
+    if($null -ne $grace -and ($grace -isnot [int] -and $grace -isnot [long] -or $grace -lt 5 -or $grace -gt 20160)){throw 'Restart grace period must be 5 to 20160 minutes.'}
+    if($notifications -eq 'showAll' -and $null -eq $deadline -and $null -eq $grace){return $null}
+    $result=[ordered]@{notifications=$notifications}
+    if($null -ne $deadline){$result.deadlineDays=[int]$deadline}
+    if($null -ne $grace){$result.restartGraceMinutes=[int]$grace}
+    return [PSCustomObject]$result
+}
 function New-AFAssignmentBody($Target) {
-    return @{'@odata.type'='#microsoft.graph.mobileAppAssignment';intent=$Target.intent;target=@{'@odata.type'=$(if($Target.exclude){'#microsoft.graph.exclusionGroupAssignmentTarget'}else{'#microsoft.graph.groupAssignmentTarget'});groupId=$Target.groupId};settings=@{'@odata.type'='#microsoft.graph.win32LobAppAssignmentSettings';notifications='showAll'}}
+    $settings=@{'@odata.type'='#microsoft.graph.win32LobAppAssignmentSettings';notifications='showAll'}
+    $options=Get-AppForgeProperty $Target 'settings' $null
+    if($options){
+        $settings.notifications=$options.notifications
+        # Deadline and restart countdown only make sense when Intune enforces the install.
+        if($Target.intent -eq 'required'){
+            $days=Get-AppForgeProperty $options 'deadlineDays' $null
+            if($null -ne $days){$settings.installTimeSettings=@{useLocalTime=$true;startDateTime=$null;deadlineDateTime=[DateTime]::UtcNow.Date.AddDays($days).ToString('yyyy-MM-ddTHH:mm:ssZ')}}
+            $grace=Get-AppForgeProperty $options 'restartGraceMinutes' $null
+            if($null -ne $grace){$settings.restartSettings=@{gracePeriodInMinutes=$grace;countdownDisplayBeforeRestartInMinutes=[Math]::Min(15,$grace);restartNotificationSnoozeDurationInMinutes=$null}}
+        }
+    }
+    return @{'@odata.type'='#microsoft.graph.mobileAppAssignment';intent=$Target.intent;target=@{'@odata.type'=$(if($Target.exclude){'#microsoft.graph.exclusionGroupAssignmentTarget'}else{'#microsoft.graph.groupAssignmentTarget'});groupId=$Target.groupId};settings=$settings}
 }
 function Test-AFAssignmentMatch($Remote,$Target) {
     $type=if($Target.exclude){'#microsoft.graph.exclusionGroupAssignmentTarget'}else{'#microsoft.graph.groupAssignmentTarget'}
