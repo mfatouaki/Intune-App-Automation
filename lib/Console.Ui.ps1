@@ -310,6 +310,14 @@ function Read-ConsoleEditorEntry {
     $intuneKeep=0
     if(-not [int]::TryParse((Get-ConsoleEditorValue 'intuneKeepVersions'),[ref]$intuneKeep)){throw 'Intune retention must be a whole number.'}
     $entry|Add-Member intuneRetention @{enabled=((Get-ConsoleEditorValue 'intuneCleanupEnabled') -eq 'true');keepVersions=$intuneKeep} -Force
+    $assignmentOptions=[ordered]@{notifications=(Get-ConsoleEditorValue 'assignmentNotifications')}
+    foreach($pair in @(@('assignmentDeadlineDays','deadlineDays'),@('assignmentRestartGrace','restartGraceMinutes'))){
+        $text=([string](Get-ConsoleEditorValue $pair[0])).Trim();$number=0
+        if($text){if(-not [int]::TryParse($text,[ref]$number)){throw 'Deadline and restart grace period must be whole numbers.'};$assignmentOptions[$pair[1]]=$number}
+    }
+    $assignmentOptions=[pscustomobject]$assignmentOptions
+    $null=Get-AFAssignmentSettings $assignmentOptions
+    $entry|Add-Member assignmentSettings $assignmentOptions -Force
     $null=Get-AFAppOptions $entry
     $entry|Add-Member detectionOutput (Get-ConsoleEditorValue 'detectionOutput') -Force
     if($script:Editor.catalogueMode){
@@ -465,6 +473,10 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     $groupsGrid.Add_SelectionChanged({$script:Editor.removeGroup.IsEnabled=$null -ne $script:Editor.groupsGrid.SelectedItem})
     $remove.Add_Click({if($script:Editor.groupsGrid.SelectedItem){$script:Editor.groups.Remove($script:Editor.groupsGrid.SelectedItem)|Out-Null}})
     $script:Editor.addGroup=$add;$script:Editor.removeGroup=$remove
+    $assignmentOptions=Get-AppForgeProperty $Entry 'assignmentSettings' $null
+    Add-ConsoleEditorField assignmentNotifications 'End-user notifications' ([string](Get-AppForgeProperty $assignmentOptions 'notifications' 'showAll')) @('showAll','showReboot','hideAll')
+    Add-ConsoleEditorField assignmentDeadlineDays 'Required installs: deadline in days after publication (empty = as soon as possible, 0-90)' ([string](Get-AppForgeProperty $assignmentOptions 'deadlineDays' ''))
+    Add-ConsoleEditorField assignmentRestartGrace 'Required installs: restart grace period in minutes (empty = none, 5-20160)' ([string](Get-AppForgeProperty $assignmentOptions 'restartGraceMinutes' ''))
     $script:Editor.fields.sourceType.Add_SelectionChanged({Update-ConsoleSourceVisibility})
     $save.Add_Click({Invoke-ConsoleSafe {
         $script:Editor.groupsGrid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Cell,$true)|Out-Null
