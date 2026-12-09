@@ -39,6 +39,10 @@ Use an official GitHub release, a version-aware HTTPS JSON feed, or a dedicated 
 
 **Teams report:** add `"reporting": {"teamsWebhookUrl": "<url>"}` at the top level of `apps.json`, using the URL of a Teams Workflows "Post to a channel when a webhook request is received" flow. After each Check, Prepare, Publish or Reconcile run, a card lists published, prepared, deferred and failed applications; runs where everything is up to date send nothing. Treat the URL like a password: anyone who has it can post to the channel. A failed notification never changes the run result.
 
+**Update only** (`"updateOnly": true` or the editor option): Intune installs the new version only on devices that already have the application. A requirement script checks the vendor registration, or the MSI UpgradeCode for MSI installers (MSI installers without an UpgradeCode are refused). Use it with a required assignment to patch existing installations without pushing the application to everyone.
+
+**Postpone while running** (`"deferIfRunning": ["chrome.exe"]`, up to ten names): when one of these programs is open, the installer exits with code 1618 and Intune retries later instead of updating an application in use. Nothing is closed for the user.
+
 Local package cleanup and Intune version retention are separate under **Configure → Cleanup**. Both start **off**. You choose how many versions to keep; protected or unresolved versions are retained. See [advanced settings](ADVANCED-SETTINGS.md).
 
 PSADT remains disabled by default. The existing separate JSON wrapper can be used independently.

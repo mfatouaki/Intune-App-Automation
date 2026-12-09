@@ -303,6 +303,8 @@ function Read-ConsoleEditorEntry {
     foreach($field in @('architecture','iconPath','restartBehavior')){$entry|Add-Member $field (Get-ConsoleEditorValue $field) -Force}
     $entry|Add-Member minimumOS ((Get-ConsoleEditorValue 'minimumOS') -replace '^Windows (10|11) (.+)$','v$1_$2') -Force
     $entry|Add-Member uninstallPrevious ((Get-ConsoleEditorValue 'uninstallPrevious') -eq 'true') -Force
+    $entry|Add-Member updateOnly ((Get-ConsoleEditorValue 'updateOnly') -eq 'true') -Force
+    $entry|Add-Member deferIfRunning @(([string](Get-ConsoleEditorValue 'deferIfRunning')).Split(',')|ForEach-Object {$_.Trim()}|Where-Object {$_}) -Force
     $entry|Add-Member dependencies @($script:Editor.dependencies|ForEach-Object {[pscustomobject]@{id=$_.id.Trim();autoInstall=[bool]$_.autoInstall}}) -Force
     $keep=0;$age=0
     if(-not [int]::TryParse((Get-ConsoleEditorValue 'keepVersions'),[ref]$keep) -or -not [int]::TryParse((Get-ConsoleEditorValue 'minimumAgeDays'),[ref]$age)){throw 'Cleanup retention and age must be whole numbers.'}
@@ -418,6 +420,8 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     Add-ConsoleEditorField minimumOS 'Minimum Windows version' $osLabel @('Windows 10 1809','Windows 10 1903','Windows 10 1909','Windows 10 2004','Windows 10 20H2','Windows 10 21H1','Windows 10 21H2','Windows 10 22H2','Windows 11 21H2','Windows 11 22H2','Windows 11 23H2','Windows 11 24H2')
     Add-ConsoleEditorField restartBehavior 'Restart behaviour' (Get-AppForgeProperty $Entry 'restartBehavior' 'basedOnReturnCode') @('basedOnReturnCode','allow','force','suppress')
     Add-ConsoleEditorField uninstallPrevious 'Uninstall the superseded version before installing the update' ([string][bool](Get-AppForgeProperty $Entry 'uninstallPrevious' $false)).ToLowerInvariant() @('false','true')
+    Add-ConsoleEditorField updateOnly 'Update only: install only on devices that already have this application' ([string][bool](Get-AppForgeProperty $Entry 'updateOnly' $false)).ToLowerInvariant() @('false','true')
+    Add-ConsoleEditorField deferIfRunning 'Postpone the installation while these programs run (comma-separated, e.g. chrome.exe; Intune retries later)' (@(Get-AppForgeProperty $Entry 'deferIfRunning' @()|ForEach-Object {$_}) -join ', ')
     Add-ConsoleEditorField iconPath 'Application icon: local PNG/JPEG path (optional)' (Get-AppForgeProperty $Entry 'iconPath' '')
     $browse=[Windows.Controls.Button]::new();$browse.Content='Choose icon';$browse.HorizontalAlignment='Left';$script:Editor.panel.Children.Add($browse)|Out-Null;$script:Editor.iconBrowse=$browse
     $browse.Add_Click({$dialog=[Microsoft.Win32.OpenFileDialog]::new();$dialog.Filter='PNG / JPEG images|*.png;*.jpg;*.jpeg';if($dialog.ShowDialog($script:Editor.window)){$script:Editor.fields.iconPath.Text=$dialog.FileName}})

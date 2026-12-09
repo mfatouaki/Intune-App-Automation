@@ -18,6 +18,14 @@ function Get-AFMsiIdentity([string]$Path) {
             $view.Close()
             $null=[Runtime.InteropServices.Marshal]::FinalReleaseComObject($view);$view=$null
         }
+        # UpgradeCode is optional in MSI; it stays stable across versions and identifies older installs for update-only deployment.
+        $view=$database.OpenView([string]"SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'UpgradeCode'")
+        $view.Execute()
+        $record=$view.Fetch()
+        $identity['UpgradeCode']=if($record){[string]$record.StringData(1)}else{''}
+        if($record){$null=[Runtime.InteropServices.Marshal]::FinalReleaseComObject($record);$record=$null}
+        $view.Close()
+        $null=[Runtime.InteropServices.Marshal]::FinalReleaseComObject($view);$view=$null
         if ($identity.ProductCode -notmatch '^\{[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\}$') { throw 'Invalid installer Product Code.' }
         $null=Convert-AppForgeVersion $identity.ProductVersion
         return $identity
@@ -112,10 +120,10 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         $hash = Confirm-AppForgeInstaller $installer $app $source
         $signature = Confirm-AFPackageSignature $installer $app $source
         Set-AFJob $jobId 'running' 'package' 'Hash and signature verified. Packaging without running the installer.'
-        $resolvedCode='';$detectionVersion=[string]$source.version
+        $resolvedCode='';$upgradeCode='';$detectionVersion=[string]$source.version
         if ($app.detectionType -eq 'msi' -and $app.productCode -ceq 'auto') {
             $msi=Get-AFMsiIdentity $installer
-            $resolvedCode=$msi.ProductCode
+            $resolvedCode=$msi.ProductCode;$upgradeCode=$msi.UpgradeCode
             $detectionVersion=(Convert-AppForgeVersion $msi.ProductVersion).ToString()
         }elseif(Get-AppForgeProperty $packageApp 'registeredIdentity' $null){
             $target=[string](Get-AppForgeProperty $packageApp.registeredIdentity 'targetVersion' '')
@@ -123,7 +131,7 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         }
         $iconPath=[string](Get-AppForgeProperty $app 'iconPath' '')
         if($iconPath){$iconTarget=Join-Path $directory ('app-icon'+[IO.Path]::GetExtension($iconPath));Copy-Item -LiteralPath $iconPath -Destination $iconTarget}
-        $templates = New-AFTemplates $packageApp $source.version $resolvedCode $detectionVersion
+        $templates = New-AFTemplates $packageApp $source.version $resolvedCode $detectionVersion $upgradeCode
         if($templates.ContainsKey('app.json')){
             $deployment=$templates['app.json']|ConvertFrom-Json
             $deployment.install[0]|Add-Member -NotePropertyName sha256 -NotePropertyValue $hash.ToLowerInvariant() -Force

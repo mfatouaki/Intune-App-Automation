@@ -189,7 +189,7 @@ function Convert-EngineProfileToCatalogue($Raw){
         $result.installation['uninstallArgumentsMode']=Get-AppForgeProperty $Raw 'registeredUninstallMode' 'family'
         $result.detection=@{type='registered';keyNames=@($identity.keyNames);displayName=$identity.displayName;publisher=$identity.publisher;valueName=$identity.versionValue;identitySource=(Get-AppForgeProperty $Raw 'registeredIdentitySource' 'fixed')}
     }
-    foreach($field in @('description','uninstallPrevious','fallbackSources','detectionOutput','cleanup','intuneRetention','assignmentSettings','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Raw.PSObject.Properties[$field]){$result|Add-Member $field $Raw.$field -Force}}
+    foreach($field in @('description','uninstallPrevious','fallbackSources','detectionOutput','cleanup','intuneRetention','assignmentSettings','updateOnly','deferIfRunning','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Raw.PSObject.Properties[$field]){$result|Add-Member $field $Raw.$field -Force}}
     if($Raw.sourceType -eq 'json'){$result.source['itemsPath']=Get-AppForgeProperty $Raw 'itemsPath' ''; $result.source['select']=Get-AppForgeProperty $Raw 'sourceSelection' $null}
     if($Raw.sourceType -eq 'winget'){$result.source['installerLocale']=Get-AppForgeProperty $Raw 'installerLocale' ''; $result.source['versionDiscovery']=Get-AppForgeProperty $Raw 'versionDiscovery' 'microsoftIndex'}
     if($Raw.sourceType -eq 'local'){$result.source['folder']=Get-AppForgeProperty $Raw 'localSourceFolder' ''; $result.source['manifest']=Get-AppForgeProperty $Raw 'localSourceManifest' 'latest.json'}

@@ -80,7 +80,7 @@ function Convert-UpdateApplication($Entry) {
         $raw|Add-Member fallbackSources @(foreach($alternate in $fallbacks){Set-UpdateSourceFields ([pscustomobject]@{}) $alternate}) -Force
     }
     if(-not $profileId -and -not $source){throw ($Entry.id+': specify a profile or update source.')}
-    foreach($field in @('cleanup','intuneRetention','assignmentSettings','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
+    foreach($field in @('cleanup','intuneRetention','assignmentSettings','updateOnly','deferIfRunning','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
     $raw|Add-Member usePsadt $false -Force
     $raw|Add-Member detectionOutput ([string](Get-AppForgeProperty $Entry 'detectionOutput' 'script')) -Force
     $raw|Add-Member selected $true -Force

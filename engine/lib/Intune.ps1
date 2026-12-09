@@ -154,6 +154,13 @@ function New-AFIntuneBody($Release,[string]$Marker,$Content) {
         $scriptContent=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('Write-Output ([Environment]::OSVersion.Version.Build)'))
         $rules+=@{'@odata.type'='#microsoft.graph.win32LobAppPowerShellScriptRule';ruleType='requirement';displayName='Minimum Windows build';runAsAccount='system';enforceSignatureCheck=$false;runAs32Bit=$false;scriptContent=$scriptContent;operationType='integer';operator='greaterThanOrEqual';comparisonValue=[string]$builds[$options.minimumOS]}
     }else{$os[$options.minimumOS]=$true}
+    if($options.updateOnly){
+        # Update-only: Intune offers the package only where the product is already installed (any version).
+        $requirePath=Join-Path ([IO.Path]::GetDirectoryName($m.detectionPath)) 'Require-Installed.ps1'
+        $listed=@(@(Get-AppForgeProperty $m 'files' @())|Where-Object {$_.relative -ceq 'Require-Installed.ps1'})
+        if(-not [IO.File]::Exists($requirePath) -or $listed.Count -ne 1 -or (Get-FileHash -LiteralPath $requirePath -Algorithm SHA256).Hash -ine $listed[0].sha256){throw 'Update-only needs a verified installed-product check in this release: prepare the package again (MSI installers without an UpgradeCode are not supported).'}
+        $rules+=@{'@odata.type'='#microsoft.graph.win32LobAppPowerShellScriptRule';ruleType='requirement';displayName='Already installed (update only)';runAsAccount=$(if((Get-AFRunAsAccount $app) -eq 'user'){'user'}else{'system'});enforceSignatureCheck=$false;runAs32Bit=((Get-AppForgeProperty $app 'architecture' 'x64') -eq 'x86');scriptContent=[Convert]::ToBase64String([IO.File]::ReadAllBytes($requirePath));operationType='integer';operator='equal';comparisonValue='1'}
+    }
     $body=@{ '@odata.type' = '#microsoft.graph.win32LobApp'; displayName = $app.name + ' ' + $m.version; displayVersion = $m.version; description = $app.description; publisher = $app.vendor; notes = $Marker; fileName = $Content.name; setupFilePath = $Content.setupFile; installCommandLine = $installCommand; uninstallCommandLine = $uninstallCommand; applicableArchitectures = $(if($options.architecture -eq 'arm64'){'none'}elseif($options.architecture -eq 'x86'){'x86,x64'}else{$options.architecture}); allowedArchitectures=$(if($options.architecture -eq 'x86'){'x86,x64'}else{$options.architecture}); minimumSupportedOperatingSystem = $os; installExperience = @{ runAsAccount = (Get-AFRunAsAccount $app); deviceRestartBehavior = $restart }; rules = $rules; returnCodes = $codes }
     if($options.icon){$body.largeIcon=$options.icon}
     return $body
