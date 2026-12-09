@@ -1,7 +1,6 @@
 # Intune App Automation 2.0
+
 <img width="1120" height="760" alt="image" src="https://github.com/user-attachments/assets/fcf8deb6-c149-4496-b46f-9579bf813bf5" />
-
-
 
 Portable Windows application for discovering, packaging and publishing third-party application updates to your Intune groups. Configure an application once; later updates reuse its settings.
 
