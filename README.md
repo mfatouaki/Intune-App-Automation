@@ -1,4 +1,4 @@
-# Intune App Automation 2.0
+# Intune App Automation 2.1
 
 <img width="1120" height="760" alt="image" src="https://github.com/user-attachments/assets/fcf8deb6-c149-4496-b46f-9579bf813bf5" />
 

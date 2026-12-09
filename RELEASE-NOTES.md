@@ -1,4 +1,27 @@
-# Intune App Automation 2.0
+# Intune App Automation 2.1
+
+Stable release. Packaging, Intune publication and updates were validated in the lab
+tenant, and installation on a device was tested by the maintainer in Windows Sandbox.
+
+New in 2.1:
+- Update only: Intune installs the new version only on devices that already have the
+  application (requirement script; MSI uses the UpgradeCode). Verified against Graph.
+- Postpone while running: the installer exits with 1618 (Intune retries later) while
+  listed programs are open. Nothing is closed for the user.
+- Assignment options: notifications, installation deadline, restart grace period.
+- Teams run report (Teams Workflows webhook) after Check, Prepare, Publish, Reconcile.
+- New-AppRegistration.ps1: least-privilege App Registration with a certificate.
+- Catalogue preparer accepts x86 installers when no x64 or neutral installer exists.
+
+Known limits:
+- Generated scripts are not code-signed (Intune runs them; AppLocker/WDAC "signed
+  only" environments need signing).
+- Uses the Microsoft Graph beta endpoint for Win32 apps.
+- Runs on one Windows machine; no service or agent.
+- ZIP-nested, portable and plain EXE installers are not in the catalogue yet.
+- Catalogue entries are configuration-complete, not individually install-tested.
+  Test each application before broad deployment (TEST-CHECKLIST.md).
+## Intune App Automation 2.0
 
 - 5,139 configuration-complete catalogue profiles compiled from WinGet metadata.
 - One catalogue: persistent additions, edits, deletions, JSON/API import and export.
