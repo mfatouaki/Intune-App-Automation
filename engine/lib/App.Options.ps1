@@ -37,7 +37,11 @@ function Get-AFAppOptions($App){
         $keep=Get-AppForgeProperty $retention 'keepVersions' 3
         if($enabled -isnot [bool] -or $keep -isnot [int] -or $keep -lt 1 -or $keep -gt 100){throw 'Intune retention needs a boolean enabled and 1-100 retained versions.'}
     }
-    return @{architecture=$architecture;minimumOS=$os;dependencies=$result;icon=$image}
+    $updateOnly=Get-AppForgeProperty $App 'updateOnly' $false
+    if($updateOnly -isnot [bool]){throw 'updateOnly must be true or false.'}
+    $running=@(Get-AppForgeProperty $App 'deferIfRunning' @()|ForEach-Object {$_}|Where-Object {$_})
+    if($running.Count -gt 10 -or @($running|Where-Object {[string]$_ -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}\.exe$'}).Count){throw 'Processes to wait for must be up to ten executable names such as chrome.exe.'}
+    return @{architecture=$architecture;minimumOS=$os;dependencies=$result;icon=$image;updateOnly=$updateOnly;deferIfRunning=@($running|ForEach-Object {([string]$_).ToLowerInvariant()}|Sort-Object -Unique)}
 }
 function Test-AFDependencyGraph($App){
     $options=Get-AFAppOptions $App

@@ -113,7 +113,7 @@ function Convert-AFApp($Raw) {
         $normalized | Add-Member -NotePropertyName $field -NotePropertyValue (Get-AppForgeProperty $Raw $field $default) -Force
     }
     $null=Get-AFAppOptions $Raw
-    foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath')){if($null -ne $Raw.PSObject.Properties[$field]){$normalized|Add-Member $field (Get-AppForgeProperty $Raw $field $null) -Force}}
+    foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath','updateOnly','deferIfRunning')){if($null -ne $Raw.PSObject.Properties[$field]){$normalized|Add-Member $field (Get-AppForgeProperty $Raw $field $null) -Force}}
     $normalized.trustedPublishers = @($normalized.trustedPublishers | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
     $sourceManifest=[string](Get-AppForgeProperty $Raw 'localSourceManifest' 'latest.json')
     if($sourceManifest -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.json$'){throw 'Local/SMB manifest must be a simple JSON filename.'}
@@ -198,7 +198,7 @@ function Get-AFAppHash($App) {
 function Get-AppForgeAllowedHosts($Recipe) {
     return @(([string]$Recipe.downloadHosts).Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
 }
-function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode='', [string]$ResolvedDetectionVersion='') {
+function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode='', [string]$ResolvedDetectionVersion='', [string]$ResolvedMsiUpgradeCode='') {
     $detectionVersion=if($ResolvedDetectionVersion){$ResolvedDetectionVersion}else{[string](Get-AppForgeProperty (Get-AppForgeProperty $App 'registeredIdentity' $null) 'targetVersion' $Version)}
     if(-not $detectionVersion){$detectionVersion=$Version}
     $null=Convert-AppForgeVersion $detectionVersion
@@ -209,6 +209,20 @@ function New-AFTemplates($App, [string]$Version, [string]$ResolvedMsiProductCode
     }
     if ($copy.detectionType -eq 'script') { $copy.detectionType = 'file'; $copy.detectionPath = '%ProgramFiles%\AppForge-placeholder.exe' }
     $templates = New-AppForgeTemplates $copy
+    if ($copy.detectionType -eq 'msi') {
+        # A new MSI version usually has a new ProductCode: "already installed" must look for any product of the same UpgradeCode.
+        if ($ResolvedMsiUpgradeCode -match '^\{[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\}$') {
+            $templates['Require-Installed.ps1'] = "`$ErrorActionPreference = 'Stop'`ntry {`n`$installer = New-Object -ComObject WindowsInstaller.Installer`nif (`$installer.RelatedProducts('" + $ResolvedMsiUpgradeCode.ToUpperInvariant() + "').Count -gt 0) { Write-Output 1 } else { Write-Output 0 }`nexit 0`n} catch { Write-Output 0; exit 0 }`n"
+        } else { $null = $templates.Remove('Require-Installed.ps1') }
+    }
+    $running = @(Get-AppForgeProperty $App 'deferIfRunning' @() | ForEach-Object { $_ } | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique)
+    # The names are written into a .cmd file: only plain executable names are allowed.
+    if ($running.Count -gt 10 -or @($running | Where-Object { $_ -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}\.exe$' }).Count) { throw 'Processes to wait for must be up to ten executable names such as chrome.exe.' }
+    if ($running.Count -and $templates.ContainsKey('Install-AppForge.cmd')) {
+        # Exit 1618 (registered as "retry" in Intune) instead of updating an application the user has open.
+        $checks = @($running | ForEach-Object { 'tasklist /NH /FI "IMAGENAME eq ' + $_ + '" | find /I "' + $_ + '" >nul && exit /b 1618' }) -join "`r`n"
+        $templates['Install-AppForge.cmd'] = ([string]$templates['Install-AppForge.cmd']).Replace("@echo off`r`n", "@echo off`r`n" + $checks + "`r`n")
+    }
     if((Get-AppForgeProperty $App 'detectionOutput' 'script') -eq 'native'){
         $rule=New-AFNativeDetectionRule $App $detectionVersion $ResolvedMsiProductCode
         if($rule){$templates['detection-rule.json']=$rule|ConvertTo-Json -Depth 8}
