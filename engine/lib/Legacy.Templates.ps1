@@ -66,7 +66,7 @@ function Get-AppForgeConfig {
 }
 
 function Get-AppForgeRecipeFields {
-    return @('id','name','vendor','description','version','sourceType','repository','assetPattern','sourceURL','versionPath','urlPath','hashPath','downloadTemplate','packageId','installerLocale','localSourceFolder','downloadHosts','downloadURL','expectedInstallerSha256','installerType','installerName','installArgs','uninstallPath','uninstallArgs','productCode','closeProcesses','publisher','detectionType','detectionPath','detectionValue','updatePolicy','usePsadt','customDeploymentScriptPath','customDeploymentScriptSha256')
+    return @('id','name','vendor','description','version','sourceType','repository','assetPattern','sourceURL','versionPath','urlPath','hashPath','downloadTemplate','checksumTemplate','packageId','installerLocale','localSourceFolder','downloadHosts','downloadURL','expectedInstallerSha256','installerType','installerName','installArgs','uninstallPath','uninstallArgs','productCode','closeProcesses','publisher','detectionType','detectionPath','detectionValue','updatePolicy','usePsadt','customDeploymentScriptPath','customDeploymentScriptSha256')
 }
 
 function Get-AppForgeRecipeHash($Recipe) {
@@ -136,11 +136,12 @@ function Convert-AppForgeRecipe($Raw, $Previous) {
     if ($result.sourceType -eq 'scoop') { $null = Assert-AppForgeScoopSource $result.sourceURL }
     if ($result.sourceType -eq 'json') {
         if (-not $result.sourceURL -or -not $result.downloadHosts -or $result.versionPath -notmatch '^\w+(?:\.\w+)*$' -or ($result.urlPath -and $result.urlPath -notmatch '^\w+(?:\.\w+)*$') -or ($result.hashPath -and $result.hashPath -notmatch '^\w+(?:\.\w+)*$') -or (([bool]$result.urlPath) -eq ([bool]$result.downloadTemplate))) { throw 'JSON source requires version path, approved hosts and either a URL path or URL template.' }
-        if ($result.downloadTemplate) {
-            if ([regex]::Matches($result.downloadTemplate, '\{[^}]*\}') | Where-Object { $_.Value -notin @('{version}','{major}','{minor}','{build}','{revision}') }) { throw 'Unsupported URL template parameter.' }
-            $sample = [regex]::Replace($result.downloadTemplate, '\{(?:version|major|minor|build|revision)\}', '1')
+        if ($result.hashPath -and $result.checksumTemplate) { throw 'Use either a JSON hash field or a checksum file, not both.' }
+        foreach ($template in @($result.downloadTemplate, $result.checksumTemplate) | Where-Object { $_ }) {
+            if ([regex]::Matches($template, '\{[^}]*\}') | Where-Object { $_.Value -notin @('{version}','{major}','{minor}','{build}','{revision}') }) { throw 'Unsupported URL template parameter.' }
+            $sample = [regex]::Replace($template, '\{(?:version|major|minor|build|revision)\}', '1')
             $uri = [Uri]$sample
-            if ($sample -match '[{}]' -or -not $uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.Port -ne 443 -or $uri.UserInfo -or $uri.Fragment -or $uri.HostNameType -ne [UriHostNameType]::Dns -or $result.downloadTemplate.Split('/')[2] -match '[{}]') { throw 'HTTPS template with a fixed host is required.' }
+            if ($sample -match '[{}]' -or -not $uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.Port -ne 443 -or $uri.UserInfo -or $uri.Fragment -or $uri.HostNameType -ne [UriHostNameType]::Dns -or $template.Split('/')[2] -match '[{}]') { throw 'HTTPS template with a fixed host is required.' }
         }
     }
     if ($result.sourceType -eq 'winget') {

@@ -39,6 +39,8 @@ Use an official GitHub release, a version-aware HTTPS JSON feed, or a dedicated 
 
 **Teams report:** add `"reporting": {"teamsWebhookUrl": "<url>"}` at the top level of `apps.json`, using the URL of a Teams Workflows "Post to a channel when a webhook request is received" flow. After each Check, Prepare, Publish or Reconcile run, a card lists published, prepared, deferred and failed applications; runs where everything is up to date send nothing. Treat the URL like a password: anyone who has it can post to the channel. A failed notification never changes the run result.
 
+**Vendor-direct sources:** a JSON source can take its trusted SHA-256 from the vendor's checksum file with `"checksumTemplate": "https://…/{version}/SHA256SUMS"` and build the installer URL with `"downloadTemplate"`. The checksum line must match the installer path exactly once. Firefox and Azure Storage Explorer now update straight from the vendor, with WinGet as the alternate source.
+
 **Update only** (`"updateOnly": true` or the editor option): Intune installs the new version only on devices that already have the application. A requirement script checks the vendor registration, or the MSI UpgradeCode for MSI installers (MSI installers without an UpgradeCode are refused). Use it with a required assignment to patch existing installations without pushing the application to everyone.
 
 **Postpone while running** (`"deferIfRunning": ["chrome.exe"]`, up to ten names): when one of these programs is open, the installer exits with code 1618 and Intune retries later instead of updating an application in use. Nothing is closed for the user.

@@ -172,6 +172,17 @@ function Expand-AppForgeDownloadTemplate([string]$Template, [string]$Version) {
     if ($Template -match '[{}]') { throw 'Unknown template parameter.' }
     return $Template
 }
+function Get-AFChecksumFileHash([string]$ChecksumUrl, [string]$InstallerUrl, [string[]]$AllowedHosts, [string]$WorkDirectory) {
+    # Vendor SHA256SUMS file ("<hash>  <relative path>"): the line must match the end of the installer URL path, exactly once.
+    $sumUri = Assert-AppForgeDownloadUri $ChecksumUrl $AllowedHosts
+    $installerPath = [Uri]::UnescapeDataString(([Uri]$InstallerUrl).AbsolutePath)
+    $text = Read-AppForgePublicText $ChecksumUrl @($sumUri.DnsSafeHost.ToLowerInvariant()) $WorkDirectory
+    $found = @(foreach ($line in ($text -split "`r?`n")) {
+        if ($line -match '^([a-fA-F0-9]{64}) [ *]?(.+?)\s*$' -and $Matches[2] -notmatch '\.\.' -and $installerPath.EndsWith('/' + $Matches[2].TrimStart('./'), [StringComparison]::Ordinal)) { $Matches[1].ToLowerInvariant() }
+    })
+    if ($found.Count -ne 1) { throw ('Checksum file must list the installer exactly once; found ' + $found.Count + '.') }
+    return $found[0]
+}
 function Convert-AppForgeYamlScalar([string]$Value) {
     $value = $Value.Trim()
     if ($value.StartsWith('"')) {
@@ -218,6 +229,7 @@ function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
             if ($Recipe.downloadTemplate) { $url = Expand-AppForgeDownloadTemplate $Recipe.downloadTemplate $version }
             else { $url = Get-AppForgeJsonValue $document $Recipe.urlPath }
             if ($Recipe.hashPath) { $sourceHash = Get-AppForgeJsonValue $document $Recipe.hashPath }
+            elseif ($Recipe.checksumTemplate) { $sourceHash = Get-AFChecksumFileHash (Expand-AppForgeDownloadTemplate $Recipe.checksumTemplate $version) $url $allowed $WorkDirectory }
             $provenance = 'Explicitly configured JSON feed'
         }
         'github' {

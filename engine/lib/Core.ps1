@@ -164,7 +164,7 @@ function Convert-AFApp($Raw) {
     if($fallbacks.Count -gt 3){throw 'Maximum three explicitly configured alternate sources.'}
     if($fallbacks.Count){
         $checkedFallbacks=[Collections.Generic.List[object]]::new()
-        $allowed=@('sourceType','packageId','repository','assetPattern','versionPattern','sourceURL','versionPath','urlPath','hashPath','downloadTemplate','downloadURL','expectedInstallerSha256','versionDiscovery','installerLocale','itemsPath','sourceSelection')
+        $allowed=@('sourceType','packageId','repository','assetPattern','versionPattern','sourceURL','versionPath','urlPath','hashPath','downloadTemplate','checksumTemplate','downloadURL','expectedInstallerSha256','versionDiscovery','installerLocale','itemsPath','sourceSelection')
         foreach($fallback in $fallbacks){
             if($fallback -is [hashtable]){$fallback=[pscustomobject]$fallback}
             if(-not @($fallback.PSObject.Properties).Count -or @($fallback.PSObject.Properties|Where-Object {$_.Name -notin $allowed}).Count){throw 'Alternate sources cannot change commands, identity, trust rules, context or deployment settings.'}

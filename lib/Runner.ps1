@@ -121,6 +121,8 @@ function Set-UpdateSourceFields($raw,$source) {
             'json' {
                 $raw|Add-Member sourceURL ([string](Get-AppForgeProperty $source 'url' '')) -Force
                 foreach($pair in @(@('versionPath','versionField','version'),@('urlPath','urlField','url'),@('hashPath','hashField','sha256'))){$raw|Add-Member $pair[0] ([string](Get-AppForgeProperty $source $pair[1] $pair[2])) -Force}
+                # A template replaces the matching JSON field (URL or hash).
+                foreach($pair in @(@('downloadTemplate','urlPath'),@('checksumTemplate','hashPath'))){$value=[string](Get-AppForgeProperty $source $pair[0] '');if($value){$raw|Add-Member $pair[0] $value -Force;$raw|Add-Member $pair[1] '' -Force}}
                 $raw|Add-Member itemsPath ([string](Get-AppForgeProperty $source 'itemsPath' '')) -Force
                 $raw|Add-Member sourceSelection (Get-AppForgeProperty $source 'select' $null) -Force
             }
