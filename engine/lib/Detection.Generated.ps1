@@ -1,7 +1,7 @@
 ﻿# Generate native Intune rules from the real installation identity, never a wrapper marker.
 function New-AFNativeDetectionRule($App,[string]$Version,[string]$ResolvedMsiProductCode=''){
     $null=Convert-AppForgeVersion $Version
-    if(Get-AppForgeProperty $App 'registryDisplayName' ''){return $null}
+    if((Get-AppForgeProperty $App 'registryDisplayName' '') -or (Get-AppForgeProperty $App 'registeredIdentity' $null)){return $null}
     switch($App.detectionType){
         'file' {
             $path=[string]$App.detectionPath;$separator=$path.LastIndexOf('\')

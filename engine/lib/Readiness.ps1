@@ -1,7 +1,7 @@
 function Get-AFAppSetupState($App) {
     $missing = [Collections.Generic.List[string]]::new()
     try { $null = Convert-AFApp $App } catch { $missing.Add($_.Exception.Message) }
-    if (-not @((Get-AppForgeProperty $App 'trustedPublishers' @()) | Where-Object { $_ }).Count) { $missing.Add('Approved Authenticode publisher') }
+    if (-not (Test-AFAppTrustConfigured $App)) { $missing.Add('Approved Authenticode publisher or explicit WinGet signature policy') }
     if (-not (Get-AppForgeProperty $App 'downloadHosts' '') -and $App.sourceType -ne 'local') { $missing.Add('Approved download domains') }
     if ($App.installerType -eq 'exe' -and -not (Get-AppForgeProperty $App 'installArgs' '')) { $missing.Add('EXE silent install arguments') }
     $ready = $missing.Count -eq 0

@@ -59,7 +59,7 @@ function Get-AFPublicationTargets($Publication) {
     if($rows.Count){return ,@($rows|ForEach-Object {[PSCustomObject]@{groupId=$_['group_id'];intent=$_['intent'];exclude=($_['exclude'] -eq 1);id=$_['assignment_id']}})}
     return ,@([PSCustomObject]@{groupId=$Publication.pilot_group_id;intent=$Publication.intent;exclude=$false;id=$Publication.assignment_id})
 }
-function Remove-AFSelectedAssignments([string]$ReleaseId) {
+function Remove-AFSelectedAssignments([string]$ReleaseId,[switch]$KeepAutomation) {
     $lock=Enter-AFEngine;$actionId='';$publication=$null
     try{
         $context=Assert-AFGraphContext
@@ -74,10 +74,11 @@ function Remove-AFSelectedAssignments([string]$ReleaseId) {
         $remote=Get-AFGraphCollection ($base+'/assignments')
         foreach($target in $targets){if(-not $target.id -or @($remote|Where-Object {$_.id -ceq $target.id -and (Test-AFAssignmentMatch $_ $target)}).Count -ne 1){throw 'Assignment missing or changed. Nothing was removed.'}}
         $actionId=[Guid]::NewGuid().ToString('N');$at=[DateTime]::UtcNow.ToString('o')
-        [AppForgeGui.Sqlite]::Batch($script:AFDatabase,@(
-            (New-AFDbOperation "INSERT INTO deployment_actions(id,publication_id,kind,state,requested_by,requested_at,message) VALUES(@id,@publication,'remove-pilot','requested',@actor,@at,'Removing tracked assignments only')" @{id=$actionId;publication=$publication.id;actor=Get-AFActor;at=$at}),
-            (New-AFDbOperation 'UPDATE automation_policies SET enabled=0,changed_at=@at WHERE app_id=@app' @{at=$at;app=(Get-AFRelease $ReleaseId).app_id}),
-            (New-AFAuditOperation 'assignments-removal-requested' $ReleaseId ($targets.Count.ToString()+' assignments created by this tool; other assignments preserved.'))))
+        # A manual removal stops automation; moving groups to a newer version keeps it running.
+        $operations=@((New-AFDbOperation "INSERT INTO deployment_actions(id,publication_id,kind,state,requested_by,requested_at,message) VALUES(@id,@publication,'remove-pilot','requested',@actor,@at,'Removing tracked assignments only')" @{id=$actionId;publication=$publication.id;actor=Get-AFActor;at=$at}))
+        if(-not $KeepAutomation){$operations+=New-AFDbOperation 'UPDATE automation_policies SET enabled=0,changed_at=@at WHERE app_id=@app' @{at=$at;app=(Get-AFRelease $ReleaseId).app_id}}
+        $operations+=New-AFAuditOperation 'assignments-removal-requested' $ReleaseId ($targets.Count.ToString()+' assignments created by this tool; other assignments preserved.')
+        [AppForgeGui.Sqlite]::Batch($script:AFDatabase,$operations)
         Set-AFPublication $publication.id 'pilot-removal-uncertain' 'Removing assignments; do not retry automatically.'
         foreach($target in @($targets|Sort-Object exclude)){$null=Invoke-AppForgeGraph DELETE ($base+'/assignments/'+[Uri]::EscapeDataString($target.id))}
         $remaining=Get-AFGraphCollection ($base+'/assignments')

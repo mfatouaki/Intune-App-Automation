@@ -10,5 +10,9 @@ function Assert-UpdateDelivery([string]$Root){
         if(-not $path.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Runtime file outside delivery.'}
         if($path.Length -ge 250){throw 'Application directory is too long for reliable Windows PowerShell 5.1 extraction. Extract the entire ZIP to a short path such as C:\IntuneUpdates.'}
         if(-not [IO.File]::Exists($path)){throw ('Incomplete extraction: '+$relative+'. Extract the entire ZIP again to a short directory; preserve your apps.json and state separately.')}
+        if($document.PSObject.Properties['hashes']){
+            $expected=$document.hashes.PSObject.Properties[$relative]
+            if($expected -and ($expected.Value -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $expected.Value)){throw ('Application file changed: '+$relative+'. Extract a fresh portable delivery; keep your configuration and state separately.')}
+        }
     }
 }

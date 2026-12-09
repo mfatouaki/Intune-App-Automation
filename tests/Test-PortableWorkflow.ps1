@@ -25,7 +25,7 @@ Check ($progress.sourceVersion -eq '-' -and $progress.intuneVersion -eq '-' -and
 $config=Join-Path $data 'apps.json';$null=Save-ConsoleConfiguration $document $config ''
 $mainWindow=Initialize-ConsoleUi $root $config $data;$mainWindow.ShowActivated=$false;$mainWindow.Left=-10000;$mainWindow.Top=-10000;$mainWindow.Show();$mainWindow.UpdateLayout()
 Check ($script:Console.controls.AppDetailVersion.Text -eq 'Source -   /   Intune -') 'Selected-app detail renders explicit unknown versions'
-Check ($script:Console.controls.AppDetailName.Foreground.ToString() -eq '#FFE6EDF5') 'Dark content has a readable foreground independently of sidebar selection'
+$detailColor=$script:Console.controls.AppDetailName.Foreground.Color;Check ($detailColor.R -gt 200 -and $detailColor.G -gt 200 -and $detailColor.B -gt 200) 'Dark content has a readable foreground independently of sidebar selection'
 $group=[pscustomobject]@{id='11111111-2222-3333-4444-555555555555';displayName='Finance devices'}
 $null=New-Item -ItemType Directory -Path (Join-Path $data 'logs') -Force
 $groupReport=@{mode='Groups';exitCode=0;connection=@{tenantId='test-tenant'};data=@($group)}
@@ -49,7 +49,7 @@ $editWindow.Close()
 $custom=Get-Content (Join-Path $root 'examples\custom-msi.json') -Raw|ConvertFrom-Json
 $editWindow=New-ConsoleAppEditor $custom
 Check ($script:Editor.fields.versionField.Visibility -eq 'Visible' -and $script:Editor.fields.assetPattern.Visibility -eq 'Collapsed') 'JSON source shows metadata fields and hides GitHub-only settings'
-$script:Editor.fields.sourceType.SelectedItem='github'
+$script:Editor.fields.sourceType.SelectedItem=(Get-CatalogueSourceLabel 'github')
 Check ($script:Editor.fields.assetPattern.Visibility -eq 'Visible' -and $script:Editor.fields.versionField.Visibility -eq 'Collapsed') 'Source selection updates relevant editor fields'
 $editWindow.Close();$mainWindow.Close()
 Write-Output ('Checks: '+$checks+'. Actual WPF events and offline reports. No network or installer execution.')

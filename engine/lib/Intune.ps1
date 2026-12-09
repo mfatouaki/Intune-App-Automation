@@ -267,11 +267,24 @@ function Invoke-AFPublish([string]$ReleaseId,[string]$AutomaticPolicyId = '') {
         Set-AFPublication $publicationId 'published-pilot' 'Publication confirmed for selected groups; monitor installation in Intune.' @{ assignment_id = [string]$assignment.id; completed_at = [DateTime]::UtcNow.ToString('o') }
         Set-AFJob $jobId 'completed' 'published-pilot' 'Publication completed: only the configured groups and intents were applied.' $ReleaseId
         Write-AFAudit 'published-pilot' $ReleaseId ('New Intune object ' + $newId)
-        return @{ appId = $newId; assignments=$targets; pilotGroupId = $app.pilotGroupId; productionAssigned = $false }
+        $result = @{ appId = $newId; assignments=$targets; pilotGroupId = $app.pilotGroupId; productionAssigned = $false }
     } catch {
         if ($jobId) { Set-AFJob $jobId 'uncertain' 'reconcile-required' 'Publication not confirmed. Reconcile before taking further action.' $ReleaseId; Write-AFAudit 'publication-uncertain' $ReleaseId 'Check Intune objects and the audit log; no automatic retry.' }
         throw
     } finally { $script:AFPublishJob = ''; $lock.Dispose() }
+    if ($targetId) {
+        # Groups move to the new version so Company Portal lists it alone; supersedence upgrades existing installs.
+        # Runs after the lock is released (Remove-AFSelectedAssignments takes it); a failure keeps the old groups and is reported.
+        try {
+            $previous = Get-AFRows "SELECT release_id FROM publications WHERE app_id=@app AND phase='published-pilot'" @{ app = $targetId }
+            foreach ($row in $previous) { $null = Remove-AFSelectedAssignments ([string]$row['release_id']) -KeepAutomation }
+            $result.previousAssignmentsRemoved = $previous.Count
+        } catch {
+            $result.previousAssignmentsError = $_.Exception.Message
+            Write-AFAudit 'previous-assignments-kept' $ReleaseId $_.Exception.Message
+        }
+    }
+    return $result
 }
 function Get-AFIntuneGroups {
     $groups=Get-AFGraphCollection '/v1.0/groups?$select=id,displayName,securityEnabled&$filter=securityEnabled eq true&$top=100'

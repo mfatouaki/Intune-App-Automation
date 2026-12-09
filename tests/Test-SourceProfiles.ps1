@@ -75,4 +75,26 @@ Check ($read.apps[0].fallbackSources.Count -eq 1 -and $read.apps[0].source.selec
 $broken=Copy-Object $entry;$broken.installation.arguments='';$broken.installation.type='exe'
 [IO.File]::WriteAllText($profile,($broken|ConvertTo-Json -Depth 30))
 Blocked {Read-ConsoleAppProfiles $profile} 'Incomplete executable installation profiles are rejected on import'
+# Installer signature under the WinGet policy (manifest/hash checks mocked as already passed).
+$realTrust=${function:Assert-AFInstallerTrustPolicy}
+function Assert-AFInstallerTrustPolicy($App,$Source){}
+function Get-AuthenticodeSignature([string]$LiteralPath){[pscustomobject]@{Status=$script:fakeSignature;SignerCertificate=$null}}
+$wingetSource=@{authority=@{manifestUrl='https://raw.githubusercontent.com/microsoft/winget-pkgs/master/x'}}
+$script:fakeSignature='NotSigned'
+$unsigned=Confirm-AFPackageSignature 'x.msi' ([pscustomobject]@{trustedPublishers=@()}) $wingetSource
+Check ($unsigned.status -eq 'NotSigned' -and $unsigned.policy -eq 'wingetHash') 'Unsigned vendor installer is accepted on the official WinGet SHA-256'
+$script:fakeSignature='HashMismatch'
+Blocked {Confirm-AFPackageSignature 'x.msi' ([pscustomobject]@{trustedPublishers=@()}) $wingetSource} 'Tampered signature is rejected even under the WinGet policy'
+$script:fakeSignature='NotSigned'
+Blocked {Confirm-AFPackageSignature 'x.msi' ([pscustomobject]@{trustedPublishers=@('Vendor')}) $wingetSource} 'Exact signer pins still require a valid signature'
+Remove-Item function:Get-AuthenticodeSignature;Set-Item function:Assert-AFInstallerTrustPolicy $realTrust
+# Update baseline: groups moved off an older version must not block the next update.
+$realRows=${function:Get-AFRows};$realGraph=${function:Invoke-AppForgeGraph}
+function Invoke-AppForgeGraph{throw 'baseline-reached-intune'}
+function Test-Baseline($Phases){$script:fakeRows=@($Phases|ForEach-Object {@{phase=$_;app_id='00000000-0000-0000-0000-000000000001';version='1.0'}});try{$null=Get-UpdateIntuneBaseline ([pscustomobject]@{id='x';name='X';supersededAppId=''});'passed'}catch{$_.Exception.Message}}
+function Get-AFRows{return ,$script:fakeRows}
+Check ((Test-Baseline @('published-pilot','pilot-removed')) -eq 'baseline-reached-intune') 'Older version whose groups moved does not block the next update'
+Check ((Test-Baseline @('pilot-removed','published-pilot')) -match 'Reconcile') 'Latest version with removed groups still blocks updates'
+Check ((Test-Baseline @('published-pilot','assign-requested')) -match 'Reconcile') 'Unresolved older publication still blocks updates'
+Set-Item function:Get-AFRows $realRows;Set-Item function:Invoke-AppForgeGraph $realGraph
 Write-Output ('Checks: '+$script:checks+'. Offline metadata fixtures; no installer or Graph mutation.')

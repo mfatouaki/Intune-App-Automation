@@ -2,11 +2,11 @@
 . (Join-Path $PSScriptRoot 'Catalogue.Adapters.ps1')
 function Read-ConsoleAppProfiles([string]$Path){
     $path=Assert-AppForgePlainPath ([IO.Path]::GetFullPath($Path))
-    if([IO.Path]::GetExtension($path) -ine '.json' -or -not [IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -gt 1048576){throw 'Choose a JSON application profile smaller than 1 MB.'}
+    if([IO.Path]::GetExtension($path) -ine '.json' -or -not [IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -gt 67108864){throw 'Choose a JSON application profile smaller than 64 MB.'}
     $document=[IO.File]::ReadAllText($path)|ConvertFrom-Json
     $entries=if($null -ne $document.PSObject.Properties['apps']){@($document.apps)}else{@($document)}
     $entries=@($entries)
-    if(-not $entries.Count -or $entries.Count -gt 500){throw 'A profile file must contain between one and 500 applications.'}
+    if(-not $entries.Count -or $entries.Count -gt 20000){throw 'A profile file must contain between one and 20000 catalogue applications.'}
     $seen=@{}
     return ,@(foreach($entry in $entries){
         if($entry.id -notmatch '^[A-Za-z0-9_-]{1,80}$' -or $seen.ContainsKey($entry.id)){throw 'Imported profiles require unique application IDs.'}
@@ -22,9 +22,9 @@ function Read-ConsoleAppProfiles([string]$Path){
 }
 function Get-ConsoleCatalogue([string]$Root){
     $path=Join-Path $Root 'catalogue\apps.json'
-    if(-not [IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -gt 1048576){throw 'The application catalogue is missing or exceeds 1 MB.'}
+    if(-not [IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -gt 67108864){throw 'The application catalogue is missing or exceeds 64 MB.'}
     $document=[IO.File]::ReadAllText($path)|ConvertFrom-Json
-    if($document.schemaVersion -ne 1 -or @($document.apps).Count -gt 500){throw 'Unsupported application catalogue.'}
+    if($document.schemaVersion -ne 1 -or @($document.apps).Count -gt 20000){throw 'Unsupported application catalogue.'}
     $seen=@{}
     foreach($entry in $document.apps){
         if($entry.id -notmatch '^[a-zA-Z0-9_-]{1,80}$' -or $seen.ContainsKey($entry.id)){throw 'Catalogue application IDs must be unique.'}
@@ -32,7 +32,7 @@ function Get-ConsoleCatalogue([string]$Root){
         if($entry.catalogue.status -notin @('configured','vendor-input','source-review')){throw 'Invalid catalogue profile status.'}
         # Validate executable settings when importing, not every profile on every
         # search-window opening. The catalogue itself performs no engine action.
-        if($entry.catalogue.status -eq 'configured' -and (-not $entry.source -or -not $entry.installation -or -not $entry.detection -or -not $entry.trustedPublishers.Count)){throw 'Configured catalogue entry is incomplete.'}
+        if($entry.catalogue.status -eq 'configured' -and (Get-CatalogueMissingSettings $entry).Count){throw 'Configured catalogue entry is incomplete.'}
     }
     return ,@($document.apps)
 }
@@ -59,7 +59,7 @@ function Add-ConsoleCatalogueEntries($Document,$Entries){
         $null=Convert-UpdateApplication $new
         $apps.Add($new);$ids[$new.id]=$true
     }
-    if($apps.Count -gt 500){throw 'Maximum 500 app configurations.'}
+    if($apps.Count -gt 2000){throw 'Maximum 2000 active app configurations. Keep other apps in the catalogue.'}
     $copy.apps=@($apps.ToArray())
     return $copy
 }

@@ -2,10 +2,10 @@
 # immutable packaging, Graph content upload, supersedence and assignments.
 function Read-UpdateConfiguration([string]$Path) {
     $path=Assert-AppForgePlainPath ([IO.Path]::GetFullPath($Path))
-    if(-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -gt 1048576){throw 'apps.json is missing or exceeds 1 MB.'}
+    if(-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -gt 16777216){throw 'apps.json is missing or exceeds 16 MB.'}
     $config=[IO.File]::ReadAllText($path)|ConvertFrom-Json
     if($config.schemaVersion -ne 1 -or -not $config.connection -or $null -eq (Get-AppForgeProperty $config 'apps' $null)){throw 'Expected schemaVersion 1, connection and apps in apps.json.'}
-    if(@($config.apps).Count -gt 500){throw 'Maximum 500 app configurations.'}
+    if(@($config.apps).Count -gt 2000){throw 'Maximum 2000 active app configurations. Keep unselected apps in the catalogue.'}
     $seen=@{}
     foreach($app in $config.apps){
         if($app.id -notmatch '^[A-Za-z0-9_-]{1,80}$' -or $seen.ContainsKey($app.id)){throw 'Each app needs a unique local ID.'}
@@ -39,7 +39,20 @@ function Convert-UpdateApplication($Entry) {
             trustedPublishers=(Get-AppForgeProperty $Entry 'trustedPublishers' @());downloadHosts=((Get-AppForgeProperty $Entry 'allowedDownloadHosts' @()) -join ',')
         }
         $method=[string](Get-AppForgeProperty $installation 'uninstallMethod' 'path')
-        if($method -notin @('path','registry')){throw 'Uninstall method must be path or registry.'}
+        if($method -notin @('path','registry','registered')){throw 'Uninstall method must be path, registry or registered product.'}
+        if((Get-AppForgeProperty $detection 'type' '') -eq 'registered'){
+            if($method -ne 'registered'){throw 'Registered detection requires the registered product uninstall strategy.'}
+            $raw.detectionType='registry'
+            $raw.detectionPath=if((Get-AppForgeProperty $Entry 'context' 'system') -eq 'user'){'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'}else{'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'}
+            $raw.detectionValue='DisplayVersion'
+            $identityKeys=Get-AppForgeProperty $detection 'keyNames' @()
+            $raw|Add-Member registeredIdentity ([pscustomobject]@{keyNames=@($identityKeys);displayName=[string](Get-AppForgeProperty $detection 'displayName' '');publisher=[string](Get-AppForgeProperty $detection 'publisher' '');versionValue=[string](Get-AppForgeProperty $detection 'valueName' 'DisplayVersion')}) -Force
+            $raw|Add-Member registeredIdentitySource ([string](Get-AppForgeProperty $detection 'identitySource' 'fixed')) -Force
+            $raw|Add-Member registeredUninstallMode ([string](Get-AppForgeProperty $installation 'uninstallArgumentsMode' 'family')) -Force
+            $raw.uninstallPath=if((Get-AppForgeProperty $Entry 'context' 'system') -eq 'user'){'%LOCALAPPDATA%\Registry-resolved-uninstaller.exe'}else{'%ProgramFiles%\Registry-resolved-uninstaller.exe'}
+        }elseif($method -eq 'registered'){throw 'Registered uninstall requires registered vendor detection.'}
+        $raw|Add-Member installerFamily ([string](Get-AppForgeProperty $installation 'family' '')) -Force
+        $raw|Add-Member installerSettingsMode ([string](Get-AppForgeProperty $installation 'argumentsMode' 'fixed')) -Force
         if($method -eq 'registry'){
             $raw|Add-Member registryDisplayName ([string](Get-AppForgeProperty $detection 'displayNamePattern' '')) -Force
             if(-not $raw.registryDisplayName){throw 'Registry uninstall requires an anchored installed-product name pattern.'}
@@ -67,7 +80,7 @@ function Convert-UpdateApplication($Entry) {
         $raw|Add-Member fallbackSources @(foreach($alternate in $fallbacks){Set-UpdateSourceFields ([pscustomobject]@{}) $alternate}) -Force
     }
     if(-not $profileId -and -not $source){throw ($Entry.id+': specify a profile or update source.')}
-    foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath','restartBehavior')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
+    foreach($field in @('cleanup','intuneRetention','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
     $raw|Add-Member usePsadt $false -Force
     $raw|Add-Member detectionOutput ([string](Get-AppForgeProperty $Entry 'detectionOutput' 'script')) -Force
     $raw|Add-Member selected $true -Force
@@ -111,7 +124,7 @@ function Set-UpdateSourceFields($raw,$source) {
                 $raw|Add-Member itemsPath ([string](Get-AppForgeProperty $source 'itemsPath' '')) -Force
                 $raw|Add-Member sourceSelection (Get-AppForgeProperty $source 'select' $null) -Force
             }
-            'local' {$raw|Add-Member localSourceFolder ([string](Get-AppForgeProperty $source 'folder' '')) -Force}
+            'local' {$raw|Add-Member localSourceFolder ([string](Get-AppForgeProperty $source 'folder' '')) -Force;$raw|Add-Member localSourceManifest ([string](Get-AppForgeProperty $source 'manifest' 'latest.json')) -Force}
             default {throw 'Update sources supported here: winget, github, json, evergreen, local. A fixed download URL without version metadata cannot discover updates.'}
         }
         return $raw
@@ -136,7 +149,10 @@ function Set-UpdateEngineConfiguration($Document,[switch]$SkipConnectionValidati
 function Get-UpdateIntuneBaseline($App) {
     $tenant=(Get-AFConfig).connection.tenantId
     $attempts=Get-AFRows 'SELECT p.*,r.version FROM publications p JOIN releases r ON r.id=p.release_id WHERE r.app_id=@app AND p.tenant_id=@tenant ORDER BY p.started_at DESC' @{app=$App.id;tenant=$tenant}
-    if(@($attempts|Where-Object {$_['phase'] -ne 'published-pilot'}).Count){throw 'An earlier publication is unresolved or its assignments were removed. Reconcile it before another update.'}
+    # Older versions whose groups moved to a newer one are expected; only the latest must still be assigned.
+    $latestAssigned=-not @($attempts).Count -or $attempts[0]['phase'] -eq 'published-pilot'
+    $unresolved=@($attempts|Where-Object {$_['phase'] -notin @('published-pilot','pilot-removed')})
+    if(-not $latestAssigned -or $unresolved.Count){throw 'An earlier publication is unresolved or its assignments were removed. Reconcile it before another update.'}
     $id=if($attempts.Count){[string]$attempts[0]['app_id']}else{[string]$App.supersededAppId}
     if(-not $id){
         # Never guess which existing application should be superseded.
@@ -170,7 +186,7 @@ function Invoke-SimpleUpdateCycle($Document,[ValidateSet('Check','Prepare','Publ
         try{
             if($Mode -eq 'Reconcile'){
                 $tenant=(Get-AFConfig).connection.tenantId
-                $rows=Get-AFRows "SELECT p.release_id FROM publications p JOIN releases r ON r.id=p.release_id WHERE r.app_id=@app AND p.tenant_id=@tenant AND p.phase<>'published-pilot'" @{app=$app.id;tenant=$tenant}
+                $rows=Get-AFRows "SELECT p.release_id FROM publications p JOIN releases r ON r.id=p.release_id WHERE r.app_id=@app AND p.tenant_id=@tenant AND p.phase NOT IN ('published-pilot','pilot-removed')" @{app=$app.id;tenant=$tenant}
                 foreach($row in $rows){$null=Confirm-AFPublication $row['release_id']}
                 $results.Add([pscustomobject]@{app=$app.name;status='Reconciled';intuneVersion='';sourceVersion='';detail='Confirmed publication through Graph reads; no remote write.'});continue
             }
@@ -203,6 +219,7 @@ function Invoke-SimpleUpdateCycle($Document,[ValidateSet('Check','Prepare','Publ
                     $null=Approve-AFRelease $release.id 'Explicit Publish mode and autoPublish=true in operator-controlled apps.json.'
                     $published=Invoke-AFPublish $release.id
                     $status='Published';$detail='New Win32 version '+$published.appId+' assigned to configured groups.'
+                    if($published.previousAssignmentsRemoved){$detail+=' Groups removed from the previous version.'}elseif($published.previousAssignmentsError){$detail+=' Previous version keeps its groups: '+$published.previousAssignmentsError}
                     try{$cleanup=Invoke-AFConfiguredCleanup $app;if($cleanup.removed){$detail+=' Cleaned '+$cleanup.removed+' old local caches.'}}catch{$detail+=' Local cleanup deferred: '+$_.Exception.Message}
                     try{$retention=Invoke-AFConfiguredIntuneRetention $app;if($retention.removed -or $retention.protected){$detail+=' Intune retention: '+$retention.removed+' removed, '+$retention.protected+' protected.'}}catch{$detail+=' Intune cleanup deferred: '+$_.Exception.Message}
                 }else{$status='Prepared';$detail='Verified package '+$release.id+'. Publication requires Publish mode AND autoPublish=true.'}

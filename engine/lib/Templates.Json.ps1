@@ -1,7 +1,7 @@
 function New-AFJsonPsadtTemplates($App,[string]$Version,$Templates) {
     # Existing custom scripts and registry-resolved vendor uninstallers retain
     # their explicit legacy contract. Standard MSI/EXE profiles use fixed scripts.
-    if($App.customDeploymentScriptPath -or (Get-AppForgeProperty $App 'registryDisplayName' '')){return $Templates}
+    if($App.customDeploymentScriptPath -or (Get-AppForgeProperty $App 'registryDisplayName' '') -or (Get-AppForgeProperty $App 'registeredIdentity' $null)){return $Templates}
     $root=Join-Path $script:AFRoot 'tools\JsonPSADT'
     . (Join-Path $root 'JsonDeployment.ps1')
     $type=$App.installerType;$context=Get-AFRunAsAccount $App

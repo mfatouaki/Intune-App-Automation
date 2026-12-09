@@ -1,4 +1,4 @@
-﻿# Offline metadata and UI contracts. Never downloads or runs an installer.
+# Offline metadata and UI contracts. Never downloads or runs an installer.
 [CmdletBinding()]
 param([string]$Root='')
 $ErrorActionPreference='Stop'
@@ -113,7 +113,13 @@ $window=Initialize-ConsoleUi $Root $config $data
 function Invoke-ConsoleSafe([scriptblock]$Action){& $Action}
 $window.ShowActivated=$false;$window.Left=-10000;$window.Top=-10000;$window.Show()
 $catalogueWindow=New-ConsoleCatalogueWindow
-Check ($script:Catalogue.controls.ShowReferencesBox.IsChecked -and $script:Catalogue.controls.CatalogueGrid.Items.Count -gt 50) 'Catalogue shows complete and incomplete applications in one list'
+# Catalogue operations run in a background runspace; pump the dispatcher until the worker timer completes them.
+function Wait-CatalogueOperation{$wait=[Diagnostics.Stopwatch]::StartNew();while($script:Catalogue.loading -and $wait.Elapsed.TotalSeconds -lt 120){$frame=[Windows.Threading.DispatcherFrame]::new();$null=[Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke('Background',[Action]{$frame.Continue=$false});[Windows.Threading.Dispatcher]::PushFrame($frame);Start-Sleep -Milliseconds 50}}
+Wait-CatalogueOperation
+$configuredOnly=$script:Catalogue.controls.CatalogueGrid.Items.Count
+Check (-not $script:Catalogue.loading -and -not $script:Catalogue.controls.ShowReferencesBox.IsChecked -and $configuredOnly -gt 50 -and -not @($script:Catalogue.controls.CatalogueGrid.Items|Where-Object {$_.entry.catalogue.status -ne 'configured'}).Count) 'Catalogue shows only deployable applications by default'
+$script:Catalogue.controls.ShowReferencesBox.IsChecked=$true
+Check ($script:Catalogue.controls.CatalogueGrid.Items.Count -ge $configuredOnly) 'Preparation area adds incomplete applications to the same list'
 Check ($script:Catalogue.controls.ContainsKey('ImportApiButton') -and $script:Catalogue.controls.ContainsKey('EditCatalogueButton') -and $script:Catalogue.controls.ContainsKey('DeleteCatalogueButton')) 'Catalogue exposes add, edit, delete and API/JSON import controls'
 $editorWindow=New-ConsoleAppEditor $partial -CatalogueMode
 Check (-not $script:Editor.fields.ContainsKey('profile')) 'Separate profile dropdown is removed'
@@ -134,12 +140,19 @@ function Confirm-ConsoleCatalogueDeletion($Entries){return $true}
 $script:Catalogue.controls.DeleteCatalogueButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
 Check (@((Read-CatalogueStore $Root $data).apps|Where-Object id -eq 'example-app').Count -eq 0) 'Delete button removes catalogue entries persistently'
 function Select-ConsoleProfileFile {return ,@($second)}
-$script:Catalogue.controls.ImportCatalogueButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+$script:Catalogue.controls.ImportCatalogueButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent));Wait-CatalogueOperation
 Check (@((Read-CatalogueStore $Root $data).apps|Where-Object id -eq 'example-app').Count -eq 1) 'Import JSON button uses the adapter and persists metadata'
 function Get-ConsoleCatalogueJson([uri]$Uri){return '{"id":"api-example","name":"API example","publisher":"Vendor"}'}
 $script:Catalogue.controls.ApiUrlBox.Text='https://vendor.example/catalogue.json'
+# The worker runspace cannot see test mocks: check the button wiring, then the adapter with the offline transport.
+$realStart=${function:Start-ConsoleCatalogueOperation};$script:started=[Collections.Generic.List[string]]::new()
+function Start-ConsoleCatalogueOperation([string]$Mode,$Value){$script:started.Add($Mode+'|'+$Value)}
 $script:Catalogue.controls.ImportApiButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
-Check (@((Read-CatalogueStore $Root $data).apps|Where-Object id -eq 'api-example').Count -eq 1) 'Import API button uses a bounded JSON transport adapter (offline transport fixture)'
+$script:Catalogue.controls.RefreshWingetButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+Set-Item function:Start-ConsoleCatalogueOperation $realStart
+Check ($script:started[0] -eq 'importApi|https://vendor.example/catalogue.json' -and $script:started[1] -eq 'refreshWinget|') 'Import API and Refresh from WinGet buttons start their background operations'
+$apiEntries=Read-ConsoleApiProfiles 'https://vendor.example/catalogue.json' $Root 'auto'
+Check (@($apiEntries|Where-Object id -eq 'api-example').Count -eq 1) 'Import API adapter reads a bounded JSON transport (offline transport fixture)'
 Check ((Read-UpdateConfiguration $config).apps.Count -eq 0) 'Catalogue edits, deletion and imports leave deployment configuration untouched'
 $catalogueWindow.ShowActivated=$false;$catalogueWindow.Left=-10000;$catalogueWindow.Top=-10000;$catalogueWindow.Show()
 $catalogueWindow.UpdateLayout()

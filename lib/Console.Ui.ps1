@@ -1,7 +1,9 @@
 ﻿. (Join-Path $PSScriptRoot 'Console.Theme.ps1')
 . (Join-Path $PSScriptRoot 'Console.Catalogue.ps1')
+. (Join-Path $PSScriptRoot 'Console.CatalogueWorker.ps1')
 . (Join-Path $PSScriptRoot 'Catalogue.Api.ps1')
 . (Join-Path $PSScriptRoot 'Console.Workflow.ps1')
+. (Join-Path $PSScriptRoot 'Console.TrustUi.ps1')
 function Invoke-ConsoleSafe([scriptblock]$Action){
     try{& $Action}catch{
         $script:Console.controls.StatusText.Text=$_.Exception.Message
@@ -49,7 +51,7 @@ function Update-ConsoleApplications {
         $progress=Get-ConsoleAppProgress $entry $reports $name
         [pscustomobject]@{
             id=$entry.id;name=$name;progress=$progress
-            source=$(if($source){$source.type}elseif($profile){$profile.sourceType}else{'Not configured'})
+            source=(Get-CatalogueSourceLabel $(if($source){$source.type}elseif($profile){$profile.sourceType}else{''}))
             context=(Get-AppForgeProperty $entry 'context' $(if($profile){Get-AFRunAsAccount $profile}else{'system'}))
             enabled=[bool](Get-AppForgeProperty $entry 'enabled' $false);autoPublish=[bool](Get-AppForgeProperty $entry 'autoPublish' $false)
             groups=$progress.groupCount
@@ -220,6 +222,10 @@ function Add-ConsoleEditorField([string]$Name,[string]$Label,[string]$Value='', 
     $script:Editor.panel.Children.Add($labelControl)|Out-Null
     if($Options.Count){
         $control=[Windows.Controls.ComboBox]::new();$control.ItemsSource=$Options;$control.SelectedItem=$Value
+        if($Name -eq 'sourceType'){
+            $control.ItemsSource=@($Options|Where-Object {$_ -ne 'evergreen'}|ForEach-Object {Get-CatalogueSourceLabel $_})
+            $control.SelectedItem=Get-CatalogueSourceLabel $Value
+        }
         if($control.SelectedIndex -lt 0){$control.SelectedIndex=0}
     }else{$control=[Windows.Controls.TextBox]::new();$control.Text=$Value}
     $control.Padding='12,8';$control.MinHeight=40
@@ -229,7 +235,10 @@ function Add-ConsoleEditorField([string]$Name,[string]$Label,[string]$Value='', 
 function Get-ConsoleEditorValue([string]$Name){
     $control=$script:Editor.fields[$Name]
     if($control -is [Windows.Controls.CheckBox]){return ([string][bool]$control.IsChecked).ToLowerInvariant()}
-    if($control -is [Windows.Controls.ComboBox]){return [string]$control.SelectedItem}
+    if($control -is [Windows.Controls.ComboBox]){
+        if($Name -eq 'sourceType'){switch([string]$control.SelectedItem){'WinGet'{return 'winget'};'GitHub'{return 'github'};'Vendor source'{return 'json'};'Local folder'{return 'local'}}}
+        return [string]$control.SelectedItem
+    }
     return $control.Text.Trim()
 }
 function Update-ConsoleEditorProfile {
@@ -260,8 +269,16 @@ function Read-ConsoleEditorEntry {
     foreach($name in @('name','publisher')){$value=Get-ConsoleEditorValue $name;if($value){$entry|Add-Member $name $value}}
     if($profile -ne '(Custom application)'){$entry|Add-Member profile $profile}
     else{
-        $entry|Add-Member installation @{type=(Get-ConsoleEditorValue 'installerType');arguments=(Get-ConsoleEditorValue 'installArgs');uninstallMethod=(Get-ConsoleEditorValue 'uninstallMethod');uninstallPath=(Get-ConsoleEditorValue 'uninstallPath');uninstallArguments=(Get-ConsoleEditorValue 'uninstallArgs')}
+        $entry|Add-Member installation @{type=(Get-ConsoleEditorValue 'installerType');family=(Get-ConsoleEditorValue 'installerFamily');argumentsMode=(Get-ConsoleEditorValue 'installArgsMode');arguments=(Get-ConsoleEditorValue 'installArgs');uninstallMethod=(Get-ConsoleEditorValue 'uninstallMethod');uninstallPath=(Get-ConsoleEditorValue 'uninstallPath');uninstallArguments=(Get-ConsoleEditorValue 'uninstallArgs');uninstallArgumentsMode=(Get-ConsoleEditorValue 'uninstallArgsMode')}
         $entry|Add-Member detection @{type=(Get-ConsoleEditorValue 'detectionType');path=(Get-ConsoleEditorValue 'detectionPath');valueName=(Get-ConsoleEditorValue 'detectionValue');productCode=(Get-ConsoleEditorValue 'productCode');displayNamePattern=(Get-ConsoleEditorValue 'displayNamePattern')}
+        if($entry.detection.type -eq 'registered'){
+            $entry.detection['keyNames']=@((Get-ConsoleEditorValue 'registeredKeys').Split(';')|ForEach-Object {$_.Trim()}|Where-Object {$_})
+            $entry.detection['displayName']=Get-ConsoleEditorValue 'registeredName'
+            $entry.detection['publisher']=Get-ConsoleEditorValue 'registeredPublisher'
+            $entry.detection['identitySource']=Get-ConsoleEditorValue 'identitySource'
+            if(-not $entry.detection.valueName){$entry.detection.valueName='DisplayVersion'}
+        }
+        $entry|Add-Member signaturePolicy (Get-ConsoleEditorValue 'signaturePolicy')
         $entry|Add-Member allowedDownloadHosts @((Get-ConsoleEditorValue 'downloadHosts').Split(',')|ForEach-Object {$_.Trim()}|Where-Object {$_})
         $entry|Add-Member trustedPublishers @((Get-ConsoleEditorValue 'publishers').Split(';')|ForEach-Object {$_.Trim()}|Where-Object {$_})
     }
@@ -277,7 +294,7 @@ function Read-ConsoleEditorEntry {
             $selection=Get-ConsoleEditorValue 'sourceSelection'
             if($selection){$source['select']=$selection|ConvertFrom-Json}
         }
-        'local' {$source['folder']=Get-ConsoleEditorValue 'sourceUrl'}
+        'local' {$source['folder']=Get-ConsoleEditorValue 'sourceUrl';$source['manifest']=Get-ConsoleEditorValue 'localManifest'}
     }
     if($type -ne 'profile'){$entry|Add-Member source $source}
     foreach($field in @('catalogue','description','fallbackSources')){
@@ -298,6 +315,7 @@ function Read-ConsoleEditorEntry {
     if($script:Editor.catalogueMode){
         $metadata=Get-AppForgeProperty $entry 'catalogue' ([pscustomobject]@{})
         $metadata|Add-Member trustReviewRequired (-not [bool]$script:Editor.trustApproved.IsChecked) -Force
+        $metadata|Add-Member userModified $true -Force
         $entry|Add-Member catalogue $metadata -Force
         return Convert-CatalogueProfile $entry
     }
@@ -351,6 +369,7 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     Add-ConsoleEditorField versionPattern 'GitHub version pattern (optional named version group)' (Get-AppForgeProperty $source 'versionPattern' '')
     Add-ConsoleEditorField versionDiscovery 'WinGet version discovery' (Get-AppForgeProperty $source 'versionDiscovery' 'microsoftIndex') @('microsoftIndex','')
     Add-ConsoleEditorField installerLocale 'WinGet installer language (blank for language-neutral)' (Get-AppForgeProperty $source 'installerLocale' '')
+    Add-ConsoleEditorField localManifest 'Local / SMB update manifest filename' (Get-AppForgeProperty $source 'manifest' 'latest.json')
     Add-ConsoleEditorField versionField 'JSON version field' (Get-AppForgeProperty $source 'versionField' 'version')
     Add-ConsoleEditorField urlField 'JSON download URL field' (Get-AppForgeProperty $source 'urlField' 'url')
     Add-ConsoleEditorField hashField 'JSON SHA-256 field' (Get-AppForgeProperty $source 'hashField' 'sha256')
@@ -361,17 +380,25 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     $hint=[Windows.Controls.TextBlock]::new();$hint.Text='Catalogue profiles include these settings. Custom apps need silent commands, uninstall, detection and approved download/publisher rules.';$hint.TextWrapping='Wrap';$hint.Margin='0,0,0,8';$panel.Children.Add($hint)|Out-Null
     $install=Get-AppForgeProperty $Entry 'installation' ([pscustomobject]@{});$detect=Get-AppForgeProperty $Entry 'detection' ([pscustomobject]@{})
     Add-ConsoleEditorField installerType 'Installer type' (Get-AppForgeProperty $install 'type' $(if($Entry){''}else{'msi'})) @('','msi','exe')
+    Add-ConsoleEditorField installerFamily 'Installer family (used to detect source format changes)' (Get-AppForgeProperty $install 'family' '') @('','msi','wix','inno','nullsoft','burn','exe')
+    Add-ConsoleEditorField installArgsMode 'Install arguments: fixed custom values or current WinGet manifest' (Get-AppForgeProperty $install 'argumentsMode' 'fixed') @('fixed','manifest')
     Add-ConsoleEditorField installArgs 'Silent install arguments' (Get-AppForgeProperty $install 'arguments' $(if($Entry){''}else{'/qn /norestart'}))
-    Add-ConsoleEditorField uninstallMethod 'EXE uninstall method (registry resolves the vendor uninstaller)' (Get-AppForgeProperty $install 'uninstallMethod' 'path') @('path','registry')
+    Add-ConsoleEditorField uninstallMethod 'Uninstall strategy: fixed path, name pattern, or registered product' (Get-AppForgeProperty $install 'uninstallMethod' 'path') @('path','registry','registered')
+    Add-ConsoleEditorField uninstallArgsMode 'Registered uninstall: installer family defaults or fixed arguments' (Get-AppForgeProperty $install 'uninstallArgumentsMode' 'family') @('family','fixed')
     Add-ConsoleEditorField uninstallPath 'EXE uninstall path' (Get-AppForgeProperty $install 'uninstallPath' '')
     Add-ConsoleEditorField uninstallArgs 'Uninstall arguments' (Get-AppForgeProperty $install 'uninstallArguments' $(if($Entry){''}else{'/qn /norestart'}))
-    Add-ConsoleEditorField detectionType 'Version detection' (Get-AppForgeProperty $detect 'type' $(if($Entry){''}else{'msi'})) @('','msi','file','registry')
+    Add-ConsoleEditorField detectionType 'Version detection' (Get-AppForgeProperty $detect 'type' $(if($Entry){''}else{'msi'})) @('','msi','file','registry','registered')
+    Add-ConsoleEditorField registeredKeys 'Exact vendor Uninstall registry key names (semicolon separated)' ((Get-AppForgeProperty $detect 'keyNames' @()) -join '; ')
+    Add-ConsoleEditorField registeredName 'Exact registered application name (optional when keys are present)' (Get-AppForgeProperty $detect 'displayName' '')
+    Add-ConsoleEditorField registeredPublisher 'Registered publisher filter (optional)' (Get-AppForgeProperty $detect 'publisher' '')
+    Add-ConsoleEditorField identitySource 'Registered identity: fixed custom values or current WinGet manifest' (Get-AppForgeProperty $detect 'identitySource' 'fixed') @('fixed','manifest')
     Add-ConsoleEditorField productCode 'MSI Product Code (auto to read it from the MSI)' (Get-AppForgeProperty $detect 'productCode' $(if($Entry){''}else{'auto'}))
     Add-ConsoleEditorField detectionPath 'File / registry detection path' (Get-AppForgeProperty $detect 'path' '')
     Add-ConsoleEditorField detectionValue 'Registry version value name' (Get-AppForgeProperty $detect 'valueName' '')
     Add-ConsoleEditorField displayNamePattern 'Registry installed-product name pattern (anchored regex)' (Get-AppForgeProperty $detect 'displayNamePattern' '')
     Add-ConsoleEditorField downloadHosts 'Approved installer domains (comma separated)' ((Get-AppForgeProperty $Entry 'allowedDownloadHosts' @()) -join ', ')
     Add-ConsoleEditorField publishers 'Exact Authenticode publishers (semicolon separated)' ((Get-AppForgeProperty $Entry 'trustedPublishers' @()) -join '; ')
+    Add-ConsoleEditorField signaturePolicy 'Installer verification (exact signers always remain mandatory when listed)' (Get-AppForgeProperty $Entry 'signaturePolicy' 'exactPublishers') @('exactPublishers','wingetSigned')
     Add-ConsoleEditorField detectionOutput 'Intune detection output (script supports numeric version fallbacks; native file rules use FileVersion)' (Get-AppForgeProperty $Entry 'detectionOutput' 'script') @('script','native')
     $trust=[Windows.Controls.CheckBox]::new();$trust.Content='I approve the listed download domains and publisher names';$trust.Margin='0,12,0,0';$trust.IsChecked=-not [bool](Get-AppForgeProperty (Get-AppForgeProperty $Entry 'catalogue' $null) 'trustReviewRequired' $false);$panel.Children.Add($trust)|Out-Null;$script:Editor.trustApproved=$trust
     if(-not $Entry){$trust.IsChecked=$false}
@@ -459,6 +486,7 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     }})
     Update-ConsoleEditorProfile
     Update-ConsoleSourceVisibility
+    foreach($name in @('installerType','installerFamily','installArgsMode','uninstallMethod','uninstallArgsMode','detectionType','identitySource','signaturePolicy')){$script:Editor.fields[$name].Add_SelectionChanged({Update-ConsolePackagingVisibility;Update-ConsoleEditorCompleteness})}
     if($CatalogueMode){
         $editorTabs.Items[1].Visibility='Collapsed';$script:Editor.enabled.Visibility='Collapsed';$script:Editor.auto.Visibility='Collapsed'
         $script:Editor.fields.intuneAppId.Visibility='Collapsed';$script:Editor.labels.intuneAppId.Visibility='Collapsed'
@@ -499,21 +527,13 @@ function Initialize-ConsoleUi([string]$Root,[string]$Config,[string]$State){
     $document=Read-UpdateConfiguration $Config
     $bundled=Get-AFBundledProfiles
     $readyProfiles=@(foreach($raw in $bundled){try{$profile=Convert-AFApp $raw;if((Get-AFAppSetupState $profile).readyToPrepare){$profile}}catch{}})
-    $script:Console=@{window=$window;controls=$controls;root=$Root;config=$Config;state=$State;document=$document;stamp=(Get-ConsoleConfigurationStamp $Config);profiles=$readyProfiles;busy=$false;operation=$null;actionNames=@('CatalogueButton','ImportProfileButton','AddAppButton','EditAppButton','RemoveAppButton','SourceCheckButton','CheckButton','PrepareButton','PublishButton','ReconcileButton','SaveConnectionButton','ConnectionButton','GroupsButton','IntuneAppsButton','ExportTaskButton')}
+    $script:Console=@{window=$window;controls=$controls;root=$Root;config=$Config;state=$State;document=$document;stamp=(Get-ConsoleConfigurationStamp $Config);profiles=$readyProfiles;busy=$false;operation=$null;actionNames=@('CatalogueButton','ImportProfileButton','AddAppButton','EditAppButton','RemoveAppButton','SourceCheckButton','CheckButton','PrepareButton','PublishButton','ReconcileButton','SaveConnectionButton','ConnectionButton','GroupsButton','IntuneAppsButton','ExportTaskButton','SaveTrustPolicyButton')}
     $controls.ApplicationsLayout.Add_LayoutUpdated({Update-ConsoleHomeMinimum})
     Initialize-ConsoleTheme
     $script:Console.catalogueStamp=Get-ConsoleConfigurationStamp (Get-CatalogueStorePath $State)
     $document.apps=@(foreach($entry in @($document.apps)){Convert-LegacyDeploymentEntry $entry})
-    $store=Read-CatalogueStore $Root $State
-    # Seed once, including existing custom applications. Deleted profiles stay deleted on restart.
-    if(-not $script:Console.catalogueStamp){
-        $customEntries=@(foreach($entry in @($document.apps)){
-            $matching=@($store.apps|Where-Object {$_.id -ieq $entry.id -or ($_.name -ieq $entry.name -and $_.context -eq $entry.context)})
-            if(-not $matching.Count){$entry}
-        })
-        $merged=Merge-CatalogueProfiles $store $customEntries
-        $script:Console.catalogueStamp=Save-CatalogueStore $merged.document $State ''
-    }
+    # Load the large catalogue on its own worker when it is opened.
+    # Starting the console and connecting to Intune do not wait for it.
     $script:Console.groupDirectory=Get-ConsoleSavedGroups $State $document.connection.tenantId
     $icon=Join-Path $Root 'assets\app.ico';if([IO.File]::Exists($icon)){$window.Icon=[Windows.Media.Imaging.BitmapFrame]::Create([uri]$icon)}
     $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(300);$timer.Add_Tick({Invoke-ConsoleSafe {Complete-ConsoleOperation}});$script:Console.timer=$timer
@@ -521,6 +541,7 @@ function Initialize-ConsoleUi([string]$Root,[string]$Config,[string]$State){
     $controls.TenantBox.Text=$document.connection.tenantId;$controls.ClientBox.Text=$document.connection.clientId
     $method=Get-AFAuthenticationMethod $document.connection;$controls.AuthenticationBox.SelectedIndex=$(if($method -eq 'secret'){1}else{0})
     $controls.ThumbprintBox.Text=[string](Get-AppForgeProperty $document.connection 'certificateThumbprint' '')
+    Initialize-ConsoleTrustUi
     $expiry=[DateTimeOffset]::MinValue;$expiryText=[string](Get-AppForgeProperty $document.connection 'clientSecretExpiresAt' '')
     $controls.ExpiryBox.Text=$(if([DateTimeOffset]::TryParse($expiryText,[ref]$expiry)){$expiry.ToString('yyyy-MM-dd')}else{$expiryText})
     $controls.TaskAccountBox.Text=[Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -543,7 +564,7 @@ function Initialize-ConsoleUi([string]$Root,[string]$Config,[string]$State){
     $window.Add_Closing({if($script:Console.busy){$_.Cancel=$true;$script:Console.controls.StatusText.Text='Wait for the current operation before closing.'}})
     $controls.AddAppButton.Add_Click({Invoke-ConsoleSafe {$dialog=New-ConsoleAppEditor $null -CatalogueMode;$dialog.ShowDialog()|Out-Null;$dialog=New-ConsoleCatalogueWindow;$dialog.ShowDialog()|Out-Null}})
     $controls.CatalogueButton.Add_Click({Invoke-ConsoleSafe {$dialog=New-ConsoleCatalogueWindow;$dialog.ShowDialog()|Out-Null}})
-    $controls.ImportProfileButton.Add_Click({Invoke-ConsoleSafe {Import-ConsoleProfileFile (Select-ConsoleProfileFile)}})
+    $controls.ImportProfileButton.Add_Click({Invoke-ConsoleSafe {$files=Select-ConsoleProfileFile;if($files){$dialog=New-ConsoleCatalogueWindow 'importJson' $files;$dialog.ShowDialog()|Out-Null}}})
     $controls.EditAppButton.Add_Click({Invoke-ConsoleSafe {$dialog=New-ConsoleAppEditor (Get-ConsoleSelectedEntry);$dialog.ShowDialog()|Out-Null}})
     $controls.RemoveAppButton.Add_Click({Invoke-ConsoleSafe {
         $entry=Get-ConsoleSelectedEntry
