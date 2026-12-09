@@ -57,7 +57,7 @@ Back up your existing `apps.json` and `state` folder. Extract the new applicatio
 
 Before distributing a build, sign it with your code-signing certificate: `.\Sign-Release.ps1 -Thumbprint <thumbprint>` signs our EXE and scripts (vendor-signed files are kept) and refreshes `runtime-files.json`. Never commit the `state` folder: it holds credentials, tenant IDs and packages.
 
-This delivery received final **static file checks**. Earlier UI and fixture tests are recorded separately; no application, PowerShell test, installer or live Intune request was executed for the final assembly. Finish the [manual validation checklist](TEST-CHECKLIST.md) before production use. See [validation scope](VALIDATION.md).
+This delivery received final **static file checks**. Earlier UI and fixture tests are recorded separately; no application, PowerShell test, installer or live Intune request was executed for the final assembly. Finish the [manual validation checklist](TEST-CHECKLIST.md) before production use.
 
 ## Licence
 
