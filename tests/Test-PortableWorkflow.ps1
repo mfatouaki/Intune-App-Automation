@@ -36,7 +36,7 @@ Check ($otherGroups.Count -eq 0) 'Cached groups cannot leak into another tenant 
 $script:Console.groupDirectory=@($group)
 $editWindow=New-ConsoleAppEditor $appEntry
 Check ($script:Editor.tabs.SelectedIndex -eq 1) 'Existing application opens directly on deployment settings'
-$script:Editor.groupPicker.SelectedIndex=0;$script:Editor.intentPicker.SelectedItem='available'
+$script:Editor.groupPicker.SelectedIndex=0;$script:Editor.intentPicker.SelectedValue='available'
 $script:Editor.addNamedGroup.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
 Check ($script:Editor.groups.Count -eq 1 -and $script:Editor.groups[0].displayName -eq 'Finance devices' -and $script:Editor.groups[0].intent -eq 'available') 'Actual named-group button assigns the selected group and intent'
 Blocked {Add-ConsoleNamedGroup $group 'required'} 'Duplicate group assignments are rejected'
