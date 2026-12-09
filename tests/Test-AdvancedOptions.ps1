@@ -83,7 +83,7 @@ $catalogueWindow=New-ConsoleCatalogueWindow
 $catalogueWindow.WindowStartupLocation='Manual';$catalogueWindow.ShowActivated=$false;$catalogueWindow.Left=-10000;$catalogueWindow.Top=-10000;$catalogueWindow.Show();$catalogueWindow.UpdateLayout()
 Set-ConsoleTheme Dark;Render $catalogueWindow 'catalogue-dark';Set-ConsoleTheme Light;Render $catalogueWindow 'catalogue-light'
 Check ($null -eq $catalogueWindow.FindName('AdapterBox') -and $script:Catalogue.controls.ContainsKey('ImportApiButton')) 'Provider dropdown removed; API import retains automatic format detection'
-Check (-not $catalogueWindow.ShowInTaskbar -and $catalogueWindow.Icon -eq $window.Icon -and $script:Catalogue.controls.SearchLabel.ActualHeight -gt 0 -and $script:Catalogue.controls.ApiUrlLabel.ActualHeight -gt 0) 'Catalogue shares main icon and visibly labels its search and API fields'
+Check (-not $catalogueWindow.ShowInTaskbar -and $catalogueWindow.Icon -eq $window.Icon -and $script:Catalogue.controls.SearchLabel.ActualHeight -gt 0 -and $script:Catalogue.controls.ApiImportExpander.ActualHeight -gt 0) 'Catalogue shares main icon and visibly labels its search and API fields'
 $catalogueWindow.Close();$window.Close()
 # Local cleanup plan on inert fixture files, no installer or live Intune deletions.
 foreach($index in 1..5){

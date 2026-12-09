@@ -19,7 +19,7 @@ function Update-ConsoleCatalogueView {
     })
     $ui.CatalogueGrid.ItemsSource=$rows
     $ui.CatalogueGrid.Columns[$ui.CatalogueGrid.Columns.Count-1].Visibility=$(if($ui.ShowReferencesBox.IsChecked){'Visible'}else{'Collapsed'})
-    $ui.CountText.Text=([string]$rows.Count+' applications shown')
+    $ui.CountText.Text=('{0:N0} applications shown' -f $rows.Count)
     Update-ConsoleCatalogueSelection
 }
 function Update-ConsoleCatalogueSelection {

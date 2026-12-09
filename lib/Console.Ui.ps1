@@ -63,7 +63,11 @@ function Update-ConsoleApplications {
     if($selectedId){$script:Console.controls.ApplicationsGrid.SelectedItem=@($filtered|Where-Object id -CEQ $selectedId)|Select-Object -First 1}
     if(-not $script:Console.controls.ApplicationsGrid.SelectedItem -and $filtered.Count){$script:Console.controls.ApplicationsGrid.SelectedItem=$filtered[0]}
     $active=@($rows|Where-Object enabled).Count
-    $script:Console.controls.AppSummaryText.Text=('Apps: '+$rows.Count+' | Tracked: '+$active+'. Actions apply to tracked applications.')
+    $tracked=@($rows|Where-Object enabled)
+    $upToDate=@($tracked|Where-Object {$_.progress.sourceVersion -ne '-' -and $_.progress.sourceVersion -eq $_.progress.intuneVersion}).Count
+    $waiting=@($tracked|Where-Object {$_.progress.sourceVersion -ne '-' -and $_.progress.sourceVersion -ne $_.progress.intuneVersion}).Count
+    $attention=@($tracked|Where-Object {$_.progress.status -match 'fail|error|required|blocked'}).Count
+    $script:Console.controls.AppSummaryText.Text=('{0} apps, {1} tracked  |  {2} up to date  |  {3} update waiting  |  {4} need attention. Actions apply to tracked applications.' -f $rows.Count,$active,$upToDate,$waiting,$attention)
     if($script:Console.controls.ContainsKey('EmptyApplicationsText')){$script:Console.controls.EmptyApplicationsText.Visibility=$(if($filtered.Count){'Collapsed'}else{'Visible'})}
     Update-ConsoleActionState
 }
@@ -232,6 +236,9 @@ function Add-ConsoleEditorField([string]$Name,[string]$Label,[string]$Value='', 
     $script:Editor.panel.Children.Add($control)|Out-Null;$script:Editor.fields[$Name]=$control
     $script:Editor.labels[$Name]=$labelControl
 }
+# Display labels for stored Graph values; the stored values never change.
+function Get-ConsoleIntentChoices {@([pscustomobject]@{value='required';label='Required (installs automatically)'},[pscustomobject]@{value='available';label='Available (Company Portal)'},[pscustomobject]@{value='uninstall';label='Uninstall'})}
+function Get-ConsoleNotificationChoices {[ordered]@{showAll='Show all notifications';showReboot='Show only restart notifications';hideAll='Hide all notifications'}}
 function Get-ConsoleEditorValue([string]$Name){
     $control=$script:Editor.fields[$Name]
     if($control -is [Windows.Controls.CheckBox]){return ([string][bool]$control.IsChecked).ToLowerInvariant()}
@@ -312,7 +319,8 @@ function Read-ConsoleEditorEntry {
     $intuneKeep=0
     if(-not [int]::TryParse((Get-ConsoleEditorValue 'intuneKeepVersions'),[ref]$intuneKeep)){throw 'Intune retention must be a whole number.'}
     $entry|Add-Member intuneRetention @{enabled=((Get-ConsoleEditorValue 'intuneCleanupEnabled') -eq 'true');keepVersions=$intuneKeep} -Force
-    $assignmentOptions=[ordered]@{notifications=(Get-ConsoleEditorValue 'assignmentNotifications')}
+    $label=Get-ConsoleEditorValue 'assignmentNotifications';$notice=Get-ConsoleNotificationChoices
+    $assignmentOptions=[ordered]@{notifications=[string](@($notice.Keys|Where-Object {$notice[$_] -eq $label})|Select-Object -First 1)}
     foreach($pair in @(@('assignmentDeadlineDays','deadlineDays'),@('assignmentRestartGrace','restartGraceMinutes'))){
         $text=([string](Get-ConsoleEditorValue $pair[0])).Trim();$number=0
         if($text){if(-not [int]::TryParse($text,[ref]$number)){throw 'Deadline and restart grace period must be whole numbers.'};$assignmentOptions[$pair[1]]=$number}
@@ -457,16 +465,16 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     $hint=[Windows.Controls.TextBlock]::new();$hint.Text='Choose groups read from Intune. Refresh the list on Connection. Required, available and uninstall are supported; there is no fixed pilot group.';$hint.TextWrapping='Wrap';$hint.Margin='0,0,0,14';$panel.Children.Add($hint)|Out-Null
     $picker=[Windows.Controls.ComboBox]::new();$picker.DisplayMemberPath='displayName';$picker.ItemsSource=@($script:Console.groupDirectory);$picker.MinHeight=40;$picker.IsEnabled=$script:Console.groupDirectory.Count -gt 0;$picker.ToolTip='Select an Intune group by name';$panel.Children.Add($picker)|Out-Null;$script:Editor.groupPicker=$picker
     if(-not $script:Console.groupDirectory.Count){$emptyHint=[Windows.Controls.TextBlock]::new();$emptyHint.Text='No groups loaded. Use Read groups in Connection, or add a group ID below.';$emptyHint.TextWrapping='Wrap';$emptyHint.Margin='0,8,0,4';$emptyHint.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,'UiMuted');$panel.Children.Add($emptyHint)|Out-Null}
-    $intentPicker=[Windows.Controls.ComboBox]::new();$intentPicker.ItemsSource=@('required','available','uninstall');$intentPicker.SelectedIndex=0;$intentPicker.Margin='0,8,0,8';$panel.Children.Add($intentPicker)|Out-Null;$script:Editor.intentPicker=$intentPicker
+    $intentPicker=[Windows.Controls.ComboBox]::new();$intentPicker.ItemsSource=(Get-ConsoleIntentChoices);$intentPicker.DisplayMemberPath='label';$intentPicker.SelectedValuePath='value';$intentPicker.SelectedIndex=0;$intentPicker.Margin='0,8,0,8';$panel.Children.Add($intentPicker)|Out-Null;$script:Editor.intentPicker=$intentPicker
     $addNamed=[Windows.Controls.Button]::new();$addNamed.Content='Assign selected group';$addNamed.HorizontalAlignment='Left';$panel.Children.Add($addNamed)|Out-Null;$script:Editor.addNamedGroup=$addNamed
     $addNamed.IsEnabled=$false
     $picker.Add_SelectionChanged({$script:Editor.addNamedGroup.IsEnabled=$null -ne $script:Editor.groupPicker.SelectedItem})
-    $addNamed.Add_Click({Invoke-ConsoleSafe {Add-ConsoleNamedGroup $script:Editor.groupPicker.SelectedItem ([string]$script:Editor.intentPicker.SelectedItem)}})
+    $addNamed.Add_Click({Invoke-ConsoleSafe {Add-ConsoleNamedGroup $script:Editor.groupPicker.SelectedItem ([string]$script:Editor.intentPicker.SelectedValue)}})
     $label=[Windows.Controls.TextBlock]::new();$label.Text='Intune groups';$label.Margin='0,18,0,8';$label.FontWeight='SemiBold';$panel.Children.Add($label)|Out-Null
     $groupsGrid=[Windows.Controls.DataGrid]::new();$groupsGrid.AutoGenerateColumns=$false;$groupsGrid.CanUserAddRows=$false;$groupsGrid.IsReadOnly=$false;$groupsGrid.Height=190;$groupsGrid.ItemsSource=$script:Editor.groups
     $nameColumn=[Windows.Controls.DataGridTextColumn]::new();$nameColumn.Header='Group';$nameColumn.Binding=[Windows.Data.Binding]::new('displayName');$nameColumn.IsReadOnly=$true;$nameColumn.Width=150;$groupsGrid.Columns.Add($nameColumn)
     $col=[Windows.Controls.DataGridTextColumn]::new();$col.Header='Group ID';$col.Binding=[Windows.Data.Binding]::new('id');$col.Width='*';$groupsGrid.Columns.Add($col)
-    $col=[Windows.Controls.DataGridComboBoxColumn]::new();$col.Header='Intent';$col.SelectedItemBinding=[Windows.Data.Binding]::new('intent');$col.ItemsSource=@('required','available','uninstall');$col.Width=110;$groupsGrid.Columns.Add($col)
+    $col=[Windows.Controls.DataGridComboBoxColumn]::new();$col.Header='Intent';$col.SelectedValueBinding=[Windows.Data.Binding]::new('intent');$col.ItemsSource=(Get-ConsoleIntentChoices);$col.DisplayMemberPath='label';$col.SelectedValuePath='value';$col.Width=170;$groupsGrid.Columns.Add($col)
     $col=[Windows.Controls.DataGridCheckBoxColumn]::new();$col.Header='Exclude';$col.Binding=[Windows.Data.Binding]::new('exclude');$col.Width=70;$groupsGrid.Columns.Add($col)
     $panel.Children.Add($groupsGrid)|Out-Null;$script:Editor.groupsGrid=$groupsGrid
     $groupButtons=[Windows.Controls.StackPanel]::new();$groupButtons.Orientation='Horizontal';$groupButtons.Margin='0,8,0,0';$panel.Children.Add($groupButtons)|Out-Null
@@ -478,7 +486,8 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     $remove.Add_Click({if($script:Editor.groupsGrid.SelectedItem){$script:Editor.groups.Remove($script:Editor.groupsGrid.SelectedItem)|Out-Null}})
     $script:Editor.addGroup=$add;$script:Editor.removeGroup=$remove
     $assignmentOptions=Get-AppForgeProperty $Entry 'assignmentSettings' $null
-    Add-ConsoleEditorField assignmentNotifications 'End-user notifications' ([string](Get-AppForgeProperty $assignmentOptions 'notifications' 'showAll')) @('showAll','showReboot','hideAll')
+    $notice=Get-ConsoleNotificationChoices
+    Add-ConsoleEditorField assignmentNotifications 'End-user notifications' $notice[[string](Get-AppForgeProperty $assignmentOptions 'notifications' 'showAll')] @($notice.Values)
     Add-ConsoleEditorField assignmentDeadlineDays 'Required installs: deadline in days after publication (empty = as soon as possible, 0-90)' ([string](Get-AppForgeProperty $assignmentOptions 'deadlineDays' ''))
     Add-ConsoleEditorField assignmentRestartGrace 'Required installs: restart grace period in minutes (empty = none, 5-20160)' ([string](Get-AppForgeProperty $assignmentOptions 'restartGraceMinutes' ''))
     $script:Editor.fields.sourceType.Add_SelectionChanged({Update-ConsoleSourceVisibility})

@@ -40,8 +40,8 @@ $timer.Add_Tick({
   $input.Text='11111111-2222-3333-4444-555555555555';$input.GetBindingExpression([Windows.Controls.TextBox]::TextProperty).UpdateSource()
   $grid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Cell,$true)|Out-Null
   $grid.CurrentCell=[Windows.Controls.DataGridCellInfo]::new($row,$grid.Columns[2]);Check ($grid.BeginEdit()) 'Intent cell enters edit mode'
-  $grid.UpdateLayout();$intent=$grid.Columns[2].GetCellContent($row);$intent.SelectedItem='available'
-  $intent.GetBindingExpression([Windows.Controls.Primitives.Selector]::SelectedItemProperty).UpdateSource();$grid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Cell,$true)|Out-Null;$grid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Row,$true)|Out-Null
+  $grid.UpdateLayout();$intent=$grid.Columns[2].GetCellContent($row);$intent.SelectedValue='available'
+  $intent.GetBindingExpression([Windows.Controls.Primitives.Selector]::SelectedValueProperty).UpdateSource();$grid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Cell,$true)|Out-Null;$grid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Row,$true)|Out-Null
   Check ($row.id -eq '11111111-2222-3333-4444-555555555555' -and $row.intent -eq 'available') 'User edits commit GUID and intent into the assignment model'
   $script:Editor.auto.IsChecked=$true
   Render $script:Editor.window 'deployment'
