@@ -1,6 +1,6 @@
 # Configure once, automate later updates
 
-Application profiles are JSON data. The console and scheduled engine use the same selected configurations in `apps.json`. The bundled [ready catalogue](catalogue/ready-catalogue.json) contains 5,139 complete configurations, independently of your deployment settings.
+Application profiles are JSON data. The console and scheduled engine use the same selected configurations in `apps.json`. The bundled [ready catalogue](../catalogue/ready-catalogue.json) contains 5,139 complete configurations, independently of your deployment settings.
 
 ## Add or change an application
 
