@@ -1,6 +1,6 @@
 # Manual validation of the portable delivery
 
-The final ZIP was checked as files only. The steps below are for you to perform in your approved test environment. Keep automatic publication and both cleanup policies off until you choose to test them. Do not disable endpoint protection to run the application.
+Version 2.2 passed the local application and fixture checks in [LOCAL-VALIDATION.md](LOCAL-VALIDATION.md). The steps below are for you to perform in your approved test environment; live Intune and real packaging were excluded from this delivery's validation. Keep automatic publication and both cleanup policies off until you choose to test them. Do not disable endpoint protection to run the application.
 
 ## 1. Launch and catalogue
 
@@ -42,7 +42,14 @@ The final ZIP was checked as files only. The steps below are for you to perform 
 
 Device installation, upgrade and uninstall remain your Intune validation. Do not use a deliberately downgraded or altered public hash as an update test.
 
-## 6. Optional retention and scheduling
+## 6. Complex packages and version safety
+
+1. Configure an approved ZIP with its exact inner MSI/EXE path in **Configure → Packaging → Multi-file packaging**. Include a representative supplementary file and, for MSI, a valid MST. Verify the assembled `Contents` structure, command and transformed detection identity.
+2. For a standalone MSP, enter the actual target Product Code and Patch Code. Verify update-only requirements, applied-patch detection and the vendor's patch-removal support.
+3. Change a critical argument or package path. **Check versions** must stop for review. Inspect the exact difference in **More actions → Version safety**, approve with a reason and check again. Block a test version and confirm it cannot proceed.
+4. With two disposable versions previously published by this tool, preview rollback. Confirm the previous groups and original notification/deadline settings before restoring. Inspect the bad-version block and both apps' assignments. Rollback restores assignments, not installed device versions.
+
+## 7. Optional retention and scheduling
 
 Test Intune retention only with disposable versions created by this tool. Choose the keep count explicitly; current, referenced and unresolved versions must be protected. Local cleanup is a separate option.
 

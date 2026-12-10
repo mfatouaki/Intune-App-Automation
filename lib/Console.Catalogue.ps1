@@ -31,7 +31,7 @@ function Update-ConsoleCatalogueSelection {
     $ui.DeleteCatalogueButton.IsEnabled=$selected.Count -gt 0
     if($selected.Count -eq 1){
         $entry=$selected[0].entry
-        $trust=if((Get-AppForgeProperty $entry 'signaturePolicy' '') -eq 'wingetSigned' -and -not $entry.trustedPublishers.Count){'Official WinGet SHA-256 + valid signature if signed (local policy required)'}else{'Exact approved signer names'}
+        $trust=if((Get-AppForgeProperty $entry 'signaturePolicy' '') -eq 'wingetSigned' -and -not $entry.trustedPublishers.Count){'Official WinGet SHA-256; unsigned allowed, invalid signatures rejected (local policy required)'}else{'Exact approved signer names'}
         $ui.DetailText.Text=$selected[0].name+' | '+$selected[0].strategy+' | '+$trust+'. '+$entry.catalogue.reason
     }
     elseif($selected.Count){$ui.DetailText.Text=([string]$selected.Count+' selected. Added applications are enabled for source checks; automatic publication remains off. Configure your Intune groups after adding.')}
@@ -52,7 +52,7 @@ function New-ConsoleCatalogueWindow([string]$StartMode='load',$InputValue=$null)
     $script:Catalogue=@{window=$window;controls=$controls;entries=$entries;loading=$false;operation=$null}
     Initialize-ConsoleCatalogueRows
     $configured=@($entries|Where-Object {$_.catalogue.status -eq 'configured'}).Count
-    $controls.SummaryText.Text='Loading complete profiles and your local catalogue changes…'
+    $controls.SummaryText.Text='Loading complete profiles and your local catalogue changes...'
     $controls.CategoryBox.ItemsSource=@('All categories')+@($entries|ForEach-Object {$_.catalogue.category}|Sort-Object -Unique)
     $controls.CategoryBox.SelectedIndex=0
     $searchTimer=[Windows.Threading.DispatcherTimer]::new();$searchTimer.Interval=[TimeSpan]::FromMilliseconds(180);$searchTimer.Add_Tick({$script:Catalogue.searchTimer.Stop();Update-ConsoleCatalogueView});$script:Catalogue.searchTimer=$searchTimer

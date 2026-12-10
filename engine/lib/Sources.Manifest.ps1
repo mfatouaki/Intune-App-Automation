@@ -2,13 +2,18 @@
 function Read-AFWinGetManifest([string]$Yaml) {
     if ($Yaml.Length -gt 2097152) { throw 'WinGet manifest exceeds 2 MB.' }
     $nodes=[Collections.Generic.List[object]]::new()
-    $rootFields=@('PackageIdentifier','PackageVersion','InstallerType','Scope','InstallerLocale','ProductCode','InstallerSwitches','AppsAndFeaturesEntries','Dependencies','Installers','MinimumOSVersion','InstallerSuccessCodes','UpgradeBehavior')
+    $rootFields=@('PackageIdentifier','PackageVersion','InstallerType','NestedInstallerType','NestedInstallerFiles','Scope','InstallerLocale','ProductCode','InstallerSwitches','AppsAndFeaturesEntries','Dependencies','Installers','MinimumOSVersion','InstallerSuccessCodes','UpgradeBehavior')
     $critical=@('PackageIdentifier','PackageVersion','Architecture','InstallerType','Scope','InstallerLocale','InstallerUrl','InstallerSha256','ProductCode','UpgradeCode','Silent','SilentWithProgress','Custom','Log','DisplayName','DisplayVersion','Publisher','MinimumOSVersion')
     $include=$false;$skipIndent=-1
     foreach($line in ($Yaml -split '\r?\n')) {
         if ($line.Contains([string][char]9)) { throw 'YAML tabs are unsupported.' }
         if (-not $line.Trim() -or $line.TrimStart().StartsWith('#') -or $line.Trim() -in @('---','...')) { continue }
         $indent=$line.Length-$line.TrimStart().Length;$text=$line.TrimStart()
+        if($text -match '^(?<prefix>(?:-\s+)?[A-Za-z][A-Za-z0-9]*:)\s*(?<value>.*)$'){
+            $text=$Matches.prefix+' '+(Remove-AFYamlComment $Matches.value)
+        }elseif($text -match '^-\s+(?<value>.*)$'){
+            $text='- '+(Remove-AFYamlComment $Matches.value)
+        }
         if($skipIndent -ge 0){if($indent -gt $skipIndent){continue};$skipIndent=-1}
         if($indent -eq 0 -and $text -match '^([A-Za-z][A-Za-z0-9]*):'){
             $include=$Matches[1] -in $rootFields
@@ -113,7 +118,15 @@ function Select-AFWinGetInstaller($Installers,$Recipe) {
     $types=if($Recipe.installerType -eq 'msi'){@('msi','wix')}else{@('exe','inno','nullsoft','burn')}
     if($family){$types=@($family)}
     $locale=[string](Get-AppForgeProperty $Recipe 'installerLocale' '')
-    $ranked=@(foreach($candidate in @($Installers)){
+    $zipMode=(Get-AppForgeProperty (Get-AppForgeProperty $Recipe 'packaging' $null) 'mode' '') -eq 'zip'
+    $ranked=@(foreach($rawCandidate in @($Installers)){
+        try{$candidate=Convert-AFNestedInstallerMetadata $rawCandidate}catch{continue}
+        $archive=(Get-AppForgeProperty $candidate 'ArchiveType' '') -eq 'zip'
+        if($archive -ne $zipMode){continue}
+        if($archive){
+            $configuredPath=[string](Get-AppForgeProperty $Recipe.packaging 'setupPath' '')
+            if($configuredPath -and $candidate.NestedSetupPath -cne $configuredPath){continue}
+        }
         $arch=[string](Get-AppForgeProperty $candidate 'Architecture' '')
         $candidateScope=[string](Get-AppForgeProperty $candidate 'Scope' '')
         $candidateLocale=[string](Get-AppForgeProperty $candidate 'InstallerLocale' '')
@@ -131,11 +144,25 @@ function Select-AFWinGetInstaller($Installers,$Recipe) {
     $best=($ranked|Measure-Object -Property score -Minimum).Minimum
     $unique=@($ranked|Where-Object {$_.score -eq $best}|Group-Object {
         $settings=@{}
-        foreach($field in @('InstallerUrl','InstallerSha256','InstallerType','InstallerSwitches','ProductCode','AppsAndFeaturesEntries','Dependencies','MinimumOSVersion','InstallerSuccessCodes')){$settings[$field]=Get-AppForgeProperty $_.installer $field $null}
+        foreach($field in @('InstallerUrl','InstallerSha256','InstallerType','ArchiveType','NestedSetupPath','InstallerSwitches','ProductCode','AppsAndFeaturesEntries','Dependencies','MinimumOSVersion','InstallerSuccessCodes')){$settings[$field]=Get-AppForgeProperty $_.installer $field $null}
         Get-AFHash ((Convert-AppForgeCanonicalValue $settings)|ConvertTo-Json -Depth 25 -Compress)
     }|ForEach-Object {$_.Group[0].installer})
     if($unique.Count -ne 1){throw 'WinGet installer selection is ambiguous. Configure its language, architecture or installer family.'}
     return $unique[0]
+}
+function Convert-AFNestedInstallerMetadata($Installer){
+    if((Get-AppForgeProperty $Installer 'InstallerType' '') -ne 'zip'){return $Installer}
+    $type=[string](Get-AppForgeProperty $Installer 'NestedInstallerType' '')
+    if($type -notin @('msi','wix','inno','nullsoft','burn','exe')){throw 'ZIP installer needs a supported nested MSI/EXE installer family.'}
+    $files=Get-AppForgeProperty $Installer 'NestedInstallerFiles' @()
+    if($files.Count -ne 1){throw 'ZIP installer needs exactly one declared setup entry point.'}
+    $path=Assert-AFPackageRelativePath ([string](Get-AppForgeProperty $files[0] 'RelativeFilePath' ''))
+    if([IO.Path]::GetExtension($path) -ine $(if($type -in @('msi','wix')){'.msi'}else{'.exe'})){throw 'ZIP entry point extension does not match the nested installer type.'}
+    $copy=@{}
+    if($Installer -is [Collections.IDictionary]){foreach($key in $Installer.Keys){$copy[$key]=$Installer[$key]}}
+    else{foreach($field in $Installer.PSObject.Properties){$copy[$field.Name]=$field.Value}}
+    $copy.InstallerType=$type;$copy.ArchiveType='zip';$copy.NestedSetupPath=$path
+    return $copy
 }
 function Get-AFResolvedPackageApp($App,$Source) {
     $resolved=$App|ConvertTo-Json -Depth 35|ConvertFrom-Json

@@ -92,9 +92,9 @@ Remove-Item function:Get-AuthenticodeSignature;Set-Item function:Assert-AFInstal
 $realRows=${function:Get-AFRows};$realGraph=${function:Invoke-AppForgeGraph}
 function Invoke-AppForgeGraph{throw 'baseline-reached-intune'}
 function Test-Baseline($Phases){$script:fakeRows=@($Phases|ForEach-Object {@{phase=$_;app_id='00000000-0000-0000-0000-000000000001';version='1.0'}});try{$null=Get-UpdateIntuneBaseline ([pscustomobject]@{id='x';name='X';supersededAppId=''});'passed'}catch{$_.Exception.Message}}
-function Get-AFRows{return ,$script:fakeRows}
+function Get-AFRows($Query){if($Query -match 'rollback_plans'){return ,@()};return ,$script:fakeRows}
 Check ((Test-Baseline @('published-pilot','pilot-removed')) -eq 'baseline-reached-intune') 'Older version whose groups moved does not block the next update'
-Check ((Test-Baseline @('pilot-removed','published-pilot')) -match 'Reconcile') 'Latest version with removed groups still blocks updates'
+Check ((Test-Baseline @('pilot-removed','published-pilot')) -eq 'baseline-reached-intune') 'After a rollback, the older assigned version becomes the update baseline'
 Check ((Test-Baseline @('published-pilot','assign-requested')) -match 'Reconcile') 'Unresolved older publication still blocks updates'
 Set-Item function:Get-AFRows $realRows;Set-Item function:Invoke-AppForgeGraph $realGraph
 Write-Output ('Checks: '+$script:checks+'. Offline metadata fixtures; no installer or Graph mutation.')

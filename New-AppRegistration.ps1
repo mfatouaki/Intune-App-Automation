@@ -53,7 +53,7 @@ try {
     }
     $principal = Invoke-SetupGraph POST '/v1.0/servicePrincipals' @{ appId = $application.appId }
     foreach ($roleId in $roleIds) {
-        $null = Invoke-SetupGraph POST ('/v1.0/servicePrincipals/' + $principal.id + '/appRoleAssignedTo') @{ principalId = $principal.id; resourceId = $graph.id; appRoleId = $roleId }
+        $null = Invoke-SetupGraph POST ('/v1.0/servicePrincipals/' + $graph.id + '/appRoleAssignedTo') @{ principalId = $principal.id; resourceId = $graph.id; appRoleId = $roleId }
     }
 } catch {
     # Leave nothing half-configured behind.

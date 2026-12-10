@@ -129,7 +129,7 @@ function New-AFIntuneBody($Release,[string]$Marker,$Content) {
     if ($restart -notin @('basedOnReturnCode','allow','force','suppress')) {throw 'Invalid restart behavior.'}
     # Intune rejects displayName on detection-script rules (it is requirement-only).
     $rules = @(@{ '@odata.type' = '#microsoft.graph.win32LobAppPowerShellScriptRule'; ruleType = 'detection'; enforceSignatureCheck = $false; runAs32Bit = ((Get-AppForgeProperty $app 'architecture' 'x64') -eq 'x86'); scriptContent = [Convert]::ToBase64String([IO.File]::ReadAllBytes($m.detectionPath)); operationType = 'notConfigured'; operator = 'notConfigured' })
-    if((Get-AppForgeProperty $app 'detectionOutput' 'script') -eq 'native'){
+    if((Get-AppForgeProperty $app 'detectionOutput' 'script') -eq 'native' -and -not @(Get-AppForgeProperty $m 'patchCodes' @()|ForEach-Object {$_}).Count){
         $rulePath=Join-Path ([IO.Path]::GetDirectoryName($m.detectionPath)) 'detection-rule.json'
         if([IO.File]::Exists($rulePath)){$rules=@([IO.File]::ReadAllText($rulePath)|ConvertFrom-Json)}
         # An anchored vendor-registration search still requires script detection.
@@ -157,7 +157,8 @@ function New-AFIntuneBody($Release,[string]$Marker,$Content) {
     if($options.updateOnly){
         # Update-only: Intune offers the package only where the product is already installed (any version).
         $requirePath=Join-Path ([IO.Path]::GetDirectoryName($m.detectionPath)) 'Require-Installed.ps1'
-        $listed=@(@(Get-AppForgeProperty $m 'files' @())|Where-Object {$_.relative -ceq 'Require-Installed.ps1'})
+        $manifestFiles=Get-AppForgeProperty $m 'files' @()
+        $listed=@($manifestFiles|Where-Object {$_.relative -ceq 'Require-Installed.ps1'})
         if(-not [IO.File]::Exists($requirePath) -or $listed.Count -ne 1 -or (Get-FileHash -LiteralPath $requirePath -Algorithm SHA256).Hash -ine $listed[0].sha256){throw 'Update-only needs a verified installed-product check in this release: prepare the package again (MSI installers without an UpgradeCode are not supported).'}
         $rules+=@{'@odata.type'='#microsoft.graph.win32LobAppPowerShellScriptRule';ruleType='requirement';displayName='Already installed (update only)';runAsAccount=$(if((Get-AFRunAsAccount $app) -eq 'user'){'user'}else{'system'});enforceSignatureCheck=$false;runAs32Bit=((Get-AppForgeProperty $app 'architecture' 'x64') -eq 'x86');scriptContent=[Convert]::ToBase64String([IO.File]::ReadAllBytes($requirePath));operationType='integer';operator='equal';comparisonValue='1'}
     }
@@ -171,6 +172,9 @@ function Invoke-AFPublish([string]$ReleaseId,[string]$AutomaticPolicyId = '') {
         $release = Get-AFRelease $ReleaseId -Verify
         $approval = Get-AFApproval $ReleaseId
         $app = Get-AFApp $release.app_id
+        Assert-AFVersionAllowed $app.id $release.version
+        $resolved=Get-AppForgeProperty $release.manifest 'resolvedApplication' $app
+        Assert-AFProfileContract $resolved $release.version
         if ($app.suspended -or (Get-AFApp $release.app_id).suspended) { throw 'Application is paused.' }
         $targets=Get-AFAssignments $app
         if (-not @($targets|Where-Object {-not $_.exclude}).Count) { throw 'Choose at least one included group before publication. Packaging does not require groups.' }

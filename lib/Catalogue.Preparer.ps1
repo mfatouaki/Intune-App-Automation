@@ -45,21 +45,24 @@ function New-CataloguePreparedProfile($Record,[string]$SignaturePolicy='wingetSi
     $publisher=([string](Get-AppForgeProperty $manifest 'Publisher' '')).Trim()
     $name=([string](Get-AppForgeProperty $manifest 'PackageName' '')).Trim()
     if(-not $name -or -not $publisher){throw 'Application name and publisher metadata are required.'}
-    $installers=Get-CatalogueMergedInstallers $manifest
+    $installers=@(foreach($installer in (Get-CatalogueMergedInstallers $manifest)){try{Convert-AFNestedInstallerMetadata $installer}catch{}})
     $selected=$null;$context='system';$architecture='x64';$reasons=[Collections.Generic.List[string]]::new()
     foreach($scope in @('system','user')){
       # x86 runs on x64 Windows: use it only when this scope has no x64/neutral installer.
       foreach($arch in @('x64','x86')){
         $families=@('msi','wix','inno','nullsoft','burn')|Where-Object {$wanted=$_;@($installers|Where-Object {$_.InstallerType -eq $wanted}).Count -gt 0}
         foreach($family in $families){
+          foreach($format in @('installer','zip')){
             $recipe=[pscustomobject]@{installerType=$(if($family -in @('msi','wix')){'msi'}else{'exe'});installerFamily=$family;architecture=$arch;runAsAccount=$scope;installerLocale=''}
+            if($format -eq 'zip'){$recipe|Add-Member packaging @{mode='zip';setupPath=''}}
             try{
                 $candidate=Select-AFWinGetInstaller $installers $recipe
                 $uri=[Uri]([string]$candidate.InstallerUrl)
                 $uri=Assert-AppForgeDownloadUri ([string]$candidate.InstallerUrl) @($uri.DnsSafeHost.ToLowerInvariant())
                 if([string]$candidate.InstallerSha256 -notmatch '^[A-Fa-f0-9]{64}$'){throw 'Installer SHA-256 is absent.'}
                 $extension=[IO.Path]::GetExtension($uri.AbsolutePath)
-                if($extension -and $extension -notin @('.exe','.msi')){throw 'Nested, portable or archive installers need an explicit profile.'}
+                if($extension -and $extension -notin @('.exe','.msi','.zip')){throw 'Unsupported installer download extension.'}
+                if($extension -eq '.zip' -and (Get-AppForgeProperty $candidate 'ArchiveType' '') -ne 'zip'){throw 'ZIP downloads require declared nested installer metadata.'}
                 $dependencies=Get-AppForgeProperty $candidate 'Dependencies' $null
                 if($dependencies -and @($dependencies.PSObject.Properties).Count){throw 'Declared prerequisites require an explicit dependency profile.'}
                 $codes=Get-AppForgeProperty $candidate 'InstallerSuccessCodes' @()
@@ -72,6 +75,8 @@ function New-CataloguePreparedProfile($Record,[string]$SignaturePolicy='wingetSi
             }catch{
                 if($_.Exception.Message -notmatch '(?i)incompatible with the configured language'){$reasons.Add($_.Exception.Message)}
             }
+          }
+          if($selected){break}
         }
         if($selected){break}
       }
@@ -110,6 +115,7 @@ function New-CataloguePreparedProfile($Record,[string]$SignaturePolicy='wingetSi
             status='configured';missing=@();reason='';trustReviewRequired=$false
         }
     }
+    if((Get-AppForgeProperty $selected 'ArchiveType' '') -eq 'zip'){$profile|Add-Member packaging @{mode='zip';setupPath=$selected.NestedSetupPath} -Force}
     if($profile.description.Length -gt 1000){$profile.description=$profile.description.Substring(0,1000)}
     # Configuration validation includes our command, identity, domain and trust contracts.
     $missing=Get-CatalogueMissingSettings $profile

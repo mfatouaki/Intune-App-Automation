@@ -59,7 +59,7 @@ function Get-CatalogueMissingSettings($Entry){
 }
 function Assert-CatalogueDeclarativeProfile($copy){
     if((Get-AppForgeProperty $copy 'id' '') -notmatch '^[A-Za-z0-9_-]{1,80}$'){throw 'Catalogue profiles require a unique ID (letters, numbers, underscores or hyphens).'}
-    foreach($field in @('source','installation','detection','catalogue')){
+    foreach($field in @('source','installation','detection','catalogue','packaging')){
         $value=Get-AppForgeProperty $copy $field $null
         if($null -ne $value -and $value -isnot [pscustomobject] -and $value -isnot [Collections.IDictionary]){throw ($field+' must be a JSON object.')}
     }
@@ -86,10 +86,26 @@ function Convert-CatalogueProfile($Entry){
     return $copy
 }
 function Get-CatalogueViewRows($Entries){
+    # View projection is read-only. Resolve optional members directly rather than
+    # invoking thousands of PowerShell helper pipelines on every catalogue open.
+    $labels=@{}
     return ,@(foreach($entry in @($Entries)){
-        $detect=Get-AppForgeProperty $entry 'detection' $null
-        $strategy=switch(Get-AppForgeProperty $detect 'type' ''){'registered'{'Registered product'};'msi'{'MSI product'};'file'{'File version'};'registry'{'Registry version'};default{'Needs settings'}}
-        [pscustomobject]@{entry=$entry;name=$entry.name;search=($entry.name+' '+(Get-AppForgeProperty $entry 'publisher' '')+' '+$entry.catalogue.packageId);source=(Get-CatalogueSourceLabel (Get-AppForgeProperty (Get-AppForgeProperty $entry 'source' $null) 'type' 'Vendor'));context=(Get-AppForgeProperty $entry 'context' 'system');category=$entry.catalogue.category;status=$(if($entry.catalogue.status -eq 'configured'){'Complete'}else{'Needs settings'});strategy=$strategy;missing=($entry.catalogue.missing -join '; ')}
+        $display=if($entry -is [Collections.IDictionary]){Copy-CatalogueObject $entry}else{$entry}
+        $properties=$display.PSObject.Properties
+        $publisher=if($properties['publisher']){$properties['publisher'].Value}else{''}
+        $context=if($properties['context']){$properties['context'].Value}else{'system'}
+        $detect=if($properties['detection']){$properties['detection'].Value}else{$null}
+        $detectType=''
+        if($detect -is [Collections.IDictionary]){$detectType=[string]$detect['type']}
+        elseif($null -ne $detect -and $detect.PSObject.Properties['type']){$detectType=[string]$detect.PSObject.Properties['type'].Value}
+        $strategy=switch($detectType){'registered'{'Registered product'};'msi'{'MSI product'};'file'{'File version'};'registry'{'Registry version'};default{'Needs settings'}}
+        $source=if($properties['source']){$properties['source'].Value}else{$null}
+        $sourceType='Vendor'
+        if($source -is [Collections.IDictionary]){
+            if($source.Contains('type')){$sourceType=[string]$source['type']}
+        }elseif($null -ne $source -and $source.PSObject.Properties['type']){$sourceType=[string]$source.PSObject.Properties['type'].Value}
+        if(-not $labels.ContainsKey($sourceType)){$labels[$sourceType]=Get-CatalogueSourceLabel $sourceType}
+        [pscustomobject]@{entry=$entry;name=$display.name;search=($display.name+' '+$publisher+' '+$display.catalogue.packageId);source=$labels[$sourceType];context=$context;category=$display.catalogue.category;status=$(if($display.catalogue.status -eq 'configured'){'Complete'}else{'Needs settings'});strategy=$strategy;missing=($display.catalogue.missing -join '; ')}
     })
 }
 function Get-CatalogueStorePath([string]$State){return Join-Path $State 'catalogue.json'}
@@ -170,7 +186,16 @@ function Convert-EngineProfileToCatalogue($Raw){
     $source=switch($Raw.sourceType){
         'winget' {@{type='winget';id=$Raw.packageId;versionDiscovery='microsoftIndex'}}
         'github' {@{type='github';url=('https://github.com/'+$Raw.repository);assetPattern=$Raw.assetPattern;versionPattern=(Get-AppForgeProperty $Raw 'versionPattern' '')}}
-        'json' {@{type='json';url=$Raw.sourceURL;versionField=$Raw.versionPath;urlField=$Raw.urlPath;hashField=$Raw.hashPath}}
+        'json' {
+            $jsonSource=@{type='json';url=$Raw.sourceURL;versionField=$Raw.versionPath;urlField=$Raw.urlPath;hashField=$Raw.hashPath}
+            foreach($field in @('downloadTemplate','checksumTemplate','itemsPath')){
+                $value=Get-AppForgeProperty $Raw $field ''
+                if($value){$jsonSource[$field]=$value}
+            }
+            $selection=Get-AppForgeProperty $Raw 'sourceSelection' $null
+            if($selection){$jsonSource['select']=$selection}
+            $jsonSource
+        }
         default {@{type=$Raw.sourceType}}
     }
     $registryName=Get-AppForgeProperty $Raw 'registryDisplayName' ''
@@ -189,7 +214,7 @@ function Convert-EngineProfileToCatalogue($Raw){
         $result.installation['uninstallArgumentsMode']=Get-AppForgeProperty $Raw 'registeredUninstallMode' 'family'
         $result.detection=@{type='registered';keyNames=@($identity.keyNames);displayName=$identity.displayName;publisher=$identity.publisher;valueName=$identity.versionValue;identitySource=(Get-AppForgeProperty $Raw 'registeredIdentitySource' 'fixed')}
     }
-    foreach($field in @('description','uninstallPrevious','fallbackSources','detectionOutput','cleanup','intuneRetention','assignmentSettings','updateOnly','deferIfRunning','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Raw.PSObject.Properties[$field]){$result|Add-Member $field $Raw.$field -Force}}
+    foreach($field in @('packaging','description','uninstallPrevious','fallbackSources','detectionOutput','cleanup','intuneRetention','assignmentSettings','updateOnly','deferIfRunning','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Raw.PSObject.Properties[$field]){$result|Add-Member $field $Raw.$field -Force}}
     if($Raw.sourceType -eq 'json'){$result.source['itemsPath']=Get-AppForgeProperty $Raw 'itemsPath' ''; $result.source['select']=Get-AppForgeProperty $Raw 'sourceSelection' $null}
     if($Raw.sourceType -eq 'winget'){$result.source['installerLocale']=Get-AppForgeProperty $Raw 'installerLocale' ''; $result.source['versionDiscovery']=Get-AppForgeProperty $Raw 'versionDiscovery' 'microsoftIndex'}
     if($Raw.sourceType -eq 'local'){$result.source['folder']=Get-AppForgeProperty $Raw 'localSourceFolder' ''; $result.source['manifest']=Get-AppForgeProperty $Raw 'localSourceManifest' 'latest.json'}

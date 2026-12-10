@@ -13,7 +13,9 @@ function Set-ConsoleCatalogueBusy([bool]$Busy,[string]$Message='') {
 function Start-ConsoleCatalogueOperation([string]$Mode='load',$Value=$null) {
     if($script:Catalogue.loading){throw 'Wait for the current catalogue operation to finish.'}
     if($Mode -notin @('load','importApi','importJson','export','refreshWinget')){throw 'Unsupported catalogue operation.'}
-    Set-ConsoleCatalogueBusy $true $(switch($Mode){'importApi'{'Reading and adapting API metadata…'};'refreshWinget'{'Reading the Microsoft WinGet index and new manifests (a few minutes)...'};'importJson'{'Validating and importing JSON profiles…'};'export'{'Exporting complete profiles…'};default{'Loading catalogue profiles…'}})
+    # ASCII punctuation is readable even when Windows PowerShell loads a UTF-8
+    # script without a BOM using the system ANSI code page.
+    Set-ConsoleCatalogueBusy $true $(switch($Mode){'importApi'{'Reading and adapting API metadata...'};'refreshWinget'{'Reading the Microsoft WinGet index and new manifests (a few minutes)...'};'importJson'{'Validating and importing JSON profiles...'};'export'{'Exporting complete profiles...'};default{'Loading catalogue profiles...'}})
     $worker={
         param($Root,$State,$Mode,$Value,$CustomEntries,$ExpectedStamp,$LayerCache,$ValidationCache)
         $ErrorActionPreference='Stop'
@@ -34,9 +36,14 @@ function Start-ConsoleCatalogueOperation([string]$Mode='load',$Value=$null) {
             $knownIds=@{};$knownNames=@{}
             foreach($entry in $store.apps){$knownIds[$entry.id]=$true;$knownNames[$entry.name+'|'+$entry.context]=$true}
             $custom=@(foreach($entry in @($CustomEntries)){if(-not $knownIds.ContainsKey($entry.id) -and -not $knownNames.ContainsKey($entry.name+'|'+$entry.context)){$entry}})
-            $merged=Merge-CatalogueProfiles $store $custom
-            $stamp=Save-CatalogueStore $merged.document $State ''
-            $store=Read-CatalogueStore $Root $State
+            # A fresh console with no custom profiles can browse the verified seed
+            # directly. Do not copy/save/reload thousands of unchanged profiles.
+            # The local store is created by the first actual edit or import.
+            if($custom.Count){
+                $merged=Merge-CatalogueProfiles $store $custom
+                $stamp=Save-CatalogueStore $merged.document $State ''
+                $store=Read-CatalogueStore $Root $State
+            }
         }
         if($Mode -in @('importApi','importJson')){
             if($ExpectedStamp -and $stamp -cne $ExpectedStamp){throw 'Catalogue changed in another process. Reopen it before importing.'}

@@ -2,13 +2,16 @@
 function Get-AFPackageCleanupPlan([int]$KeepVersions=3,[int]$MinimumAgeDays=30){
     if($KeepVersions -lt 2 -or $KeepVersions -gt 100 -or $MinimumAgeDays -lt 1 -or $MinimumAgeDays -gt 3650){throw 'Keep 2-100 versions and use a minimum age of 1-3650 days.'}
     $rows=Get-AFRows 'SELECT r.id,r.app_id,r.version,r.directory,r.created_at FROM releases r ORDER BY r.created_at DESC' @{}
+    $rollbackReleases=Get-AFPendingRollbackReleases
+    $activeReleases=Get-AFActiveReleaseIds
     $counts=@{};$plan=@()
     foreach($row in $rows){
         $id=[string]$row['id'];$app=[string]$row['app_id']
         if(-not $counts.ContainsKey($app)){$counts[$app]=0};$counts[$app]++
         if($counts[$app] -le $KeepVersions -or [DateTime]::Parse($row['created_at']).ToUniversalTime() -gt [DateTime]::UtcNow.AddDays(-$MinimumAgeDays)){continue}
+        if($id -in $rollbackReleases -or $id -in $activeReleases){continue}
         $attempts=Get-AFRows 'SELECT phase FROM publications WHERE release_id=@id' @{id=$id}
-        if(-not $attempts.Count -or @($attempts|Where-Object {$_['phase'] -ne 'published-pilot'}).Count){continue}
+        if(-not $attempts.Count -or @($attempts|Where-Object {$_['phase'] -notin @('published-pilot','pilot-removed')}).Count){continue}
         $folder=Assert-AppForgePath ([string]$row['directory'])
         $expected=Join-Path $script:AppForgeRoot ('releases\'+$id)
         if($folder.TrimEnd('\') -ine $expected.TrimEnd('\')){throw 'Cleanup directory is not the tracked release directory.'}

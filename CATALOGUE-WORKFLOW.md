@@ -4,7 +4,7 @@
 
 1. Extract the entire ZIP to a short folder and open `IntuneAppAutomation.exe`.
 2. Save your Entra identity in **Connection** and verify Intune read access.
-3. If needed, enable the local WinGet signed-installer policy in **Connection**.
+3. If needed, enable the local WinGet manifest hash policy in **Connection**. It accepts unsigned installers with the verified official SHA-256; present but invalid signatures and configured signer mismatches are rejected.
 4. Choose complete profiles in **Add from catalogue**.
 5. **Configure** your groups, context, architecture, minimum OS, dependencies,
    icon, commands and retention.
@@ -15,6 +15,24 @@
 Profiles contain configuration, not installers. WinGet resolves the latest
 version, URL, hash and selected manifest settings at runtime. The JSON's observed
 version does not freeze future updates.
+
+## Expanded catalogue in portable 2.2
+
+The default catalogue now contains **5,410 complete configurations**, including
+**271 new ZIP profiles** with a declared MSI/EXE entry point. Examples include
+Bluebeam Revu, Autodesk Single Sign On, DisplayLink Graphics, MobaXterm and
+TeamViewer Host. All additions passed source resolution against the original
+cached WinGet manifests without downloading installers.
+
+For an existing installation, use **Add from catalogue → Import JSON** and select
+`catalogue/zip-added-catalogue.json`. This file contains only the 271 new complete
+profiles. Reimporting skips existing IDs. Select applications and configure groups
+after importing; import itself enables no tracking or deployment.
+
+ZIP support adds eligible catalogue profiles. Corporate MST transforms, MSP
+patches, licensed setup files and additional configuration files still require
+their actual source metadata and administrator settings; they are not invented
+to inflate the catalogue. Installer verification remains mandatory at packaging.
 
 ## Manage the catalogue
 

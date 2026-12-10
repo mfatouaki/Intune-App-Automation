@@ -183,8 +183,36 @@ function Get-AFChecksumFileHash([string]$ChecksumUrl, [string]$InstallerUrl, [st
     if ($found.Count -ne 1) { throw ('Checksum file must list the installer exactly once; found ' + $found.Count + '.') }
     return $found[0]
 }
+function Remove-AFYamlComment([string]$Value) {
+    # A YAML comment starts at # after whitespace, outside a quoted scalar.
+    # Quotes inside a plain scalar are literal characters, not quoting delimiters.
+    $value=$Value.Trim()
+    $quote=[char]0;$start=0;$escaped=$false
+    if($value.StartsWith('"')){$quote=[char]34;$start=1}
+    elseif($value.StartsWith("'")){$quote=[char]39;$start=1}
+    for($index=$start;$index -lt $value.Length;$index++){
+        $character=$value[$index]
+        if($quote -eq [char]34){
+            if($escaped){$escaped=$false;continue}
+            if($character -eq [char]92){$escaped=$true;continue}
+            if($character -eq [char]34){$quote=[char]0}
+            continue
+        }
+        if($quote -eq [char]39){
+            if($character -eq [char]39){
+                if($index+1 -lt $value.Length -and $value[$index+1] -eq [char]39){$index++;continue}
+                $quote=[char]0
+            }
+            continue
+        }
+        if($character -eq [char]35 -and ($index -eq 0 -or [char]::IsWhiteSpace($value[$index-1]))){
+            return $value.Substring(0,$index).TrimEnd()
+        }
+    }
+    return $value
+}
 function Convert-AppForgeYamlScalar([string]$Value) {
-    $value = $Value.Trim()
+    $value = Remove-AFYamlComment $Value
     if ($value.StartsWith('"')) {
         if ($value -notmatch '^"(?:[^"\\]|\\["\\/bfnrt]|\\u[a-fA-F0-9]{4})*"$') { throw 'Unsupported double-quoted YAML scalar.' }
         return [string]($value | ConvertFrom-Json)
@@ -207,6 +235,7 @@ function Read-AppForgeWingetInstallers([string]$Yaml) {
 function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
     $sourceHash = ''; $url = ''; $localFile = ''; $provenance = ''; $authority=$null; $installerMetadata=$null
     $version = [string]$Recipe.version; $allowed = Get-AppForgeAllowedHosts $Recipe
+    $artifactExtension=Get-AFSourceArtifactExtension $Recipe
     switch ($Recipe.sourceType) {
         'scoop' {
             $manifestUrl = Assert-AppForgeScoopSource $Recipe.sourceURL
@@ -243,7 +272,7 @@ function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
                     foreach ($item in $releases) {
                         if ($item.draft -or $item.prerelease) { continue }
                         $match = [regex]::Match([string]$item.tag_name, $versionPattern, [Text.RegularExpressions.RegexOptions]::None, [TimeSpan]::FromSeconds(1))
-                        if ($match.Success -and @($item.assets | Where-Object { $_.name -like $Recipe.assetPattern -and [IO.Path]::GetExtension([string]$_.name) -ieq ('.'+$Recipe.installerType) }).Count) { $release = $item; break }
+                        if ($match.Success -and @($item.assets | Where-Object { $_.name -like $Recipe.assetPattern -and [IO.Path]::GetExtension([string]$_.name) -ieq $artifactExtension }).Count) { $release = $item; break }
                     }
                     if(@($releases).Count -lt 10){break}
                 }
@@ -260,7 +289,7 @@ function Resolve-AFPrimarySource($Recipe, [string]$WorkDirectory) {
                 $version = $versionMatch.Groups['version'].Value
             }
             $null = Convert-AppForgeVersion $version
-            $assets = @($release.assets | Where-Object { $_.name -like $Recipe.assetPattern -and [IO.Path]::GetExtension([string]$_.name) -ieq ('.' + $Recipe.installerType) })
+            $assets = @($release.assets | Where-Object { $_.name -like $Recipe.assetPattern -and [IO.Path]::GetExtension([string]$_.name) -ieq $artifactExtension })
             if ($assets.Count -ne 1) { throw 'GitHub asset selector must identify exactly one installer.' }
             $url = [string]$assets[0].browser_download_url
             $digest = [string](Get-AppForgeProperty $assets[0] 'digest' '')

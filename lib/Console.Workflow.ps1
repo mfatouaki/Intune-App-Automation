@@ -60,11 +60,11 @@ function Update-ConsoleAppDetails {
 function Update-ConsoleSourceVisibility {
     $type=Get-ConsoleEditorValue 'sourceType'
     $visible=@('sourceType')
-    if($type -in @('json','evergreen')){$visible+=@('sourceUrl','versionField','urlField','hashField','itemsPath','sourceSelection')}
+    if($type -in @('json','evergreen')){$visible+=@('sourceUrl','versionField','urlField','hashField','downloadTemplate','checksumTemplate','itemsPath','sourceSelection')}
     elseif($type -eq 'github'){$visible+=@('sourceUrl','assetPattern','versionPattern')}
     elseif($type -eq 'winget'){$visible+=@('sourceUrl','versionDiscovery','installerLocale')}
     elseif($type -eq 'local'){$visible+=@('sourceUrl','localManifest')}
-    foreach($name in @('sourceUrl','assetPattern','versionPattern','versionDiscovery','installerLocale','localManifest','versionField','urlField','hashField','itemsPath','sourceSelection')){
+    foreach($name in @('sourceUrl','assetPattern','versionPattern','versionDiscovery','installerLocale','localManifest','versionField','urlField','hashField','downloadTemplate','checksumTemplate','itemsPath','sourceSelection')){
         $visibility=if($name -in $visible){'Visible'}else{'Collapsed'}
         $script:Editor.fields[$name].Visibility=$visibility
         $script:Editor.labels[$name].Visibility=$visibility

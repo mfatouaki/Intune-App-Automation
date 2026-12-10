@@ -1,11 +1,24 @@
 ﻿. (Join-Path $PSScriptRoot 'Batch.ps1')
-function Get-AFMsiIdentity([string]$Path) {
+function Get-AFMsiIdentity([string]$Path,[string[]]$Transforms=@()) {
     # Read-only MSI database access. Never calls InstallProduct or executes an installer.
     $path=Assert-AppForgePlainPath $Path
-    $installer=$null;$database=$null;$view=$null;$record=$null
+    $installer=$null;$database=$null;$view=$null;$record=$null;$inspectionCopy=''
     try {
         $installer=New-Object -ComObject WindowsInstaller.Installer
-        $database=$installer.OpenDatabase([string]$path,0)
+        if($Transforms.Count){
+            # Apply transforms to a private, disposable database copy. No product
+            # installation, custom action or source-database modification occurs.
+            $folder=Assert-AppForgePath (Join-Path $script:AppForgeRoot 'work\msi-inspection')
+            $null=New-Item -ItemType Directory -Path $folder -Force
+            $inspectionCopy=Join-Path $folder ([Guid]::NewGuid().ToString('N')+'.msi')
+            Copy-Item -LiteralPath $path -Destination $inspectionCopy
+            $database=$installer.OpenDatabase([string]$inspectionCopy,1)
+            foreach($transform in $Transforms){
+                $transform=Assert-AppForgePlainPath $transform
+                if([IO.Path]::GetExtension($transform) -ine '.mst'){throw 'MSI metadata inspection requires an MST transform.'}
+                $database.ApplyTransform([string]$transform,0)
+            }
+        }else{$database=$installer.OpenDatabase([string]$path,0)}
         $identity=@{}
         foreach($property in @('ProductCode','ProductVersion','ProductName','Manufacturer')) {
             $query="SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = '$property'"
@@ -31,6 +44,7 @@ function Get-AFMsiIdentity([string]$Path) {
         return $identity
     } finally {
         foreach($com in @($record,$view,$database,$installer)) { if ($null -ne $com -and [Runtime.InteropServices.Marshal]::IsComObject($com)) { $null=[Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) } }
+        if($inspectionCopy -and [IO.File]::Exists($inspectionCopy)){[IO.File]::Delete((Assert-AppForgePath $inspectionCopy))}
     }
 }
 function Confirm-AFSignature([string]$Path, [string[]]$Publishers) {
@@ -67,6 +81,7 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         Set-AFJob $jobId 'running' 'discover' 'Reading version metadata.'
         $source = Resolve-AppForgeSource $app $work
         $packageApp=Get-AFResolvedPackageApp $app $source
+        Assert-AFProfileContract $packageApp $source.version
         $sourceSettingsHash=Get-AFSourceSettingsHash $packageApp
         $null = Invoke-AFDb 'INSERT OR REPLACE INTO source_observations(app_id,version,installer_sha256,configuration_sha256,provenance,checked_at) VALUES(@app,@version,@hash,@config,@source,@at)' @{ app = $AppId; version = $source.version; hash = [string]$source.sha256; config = Get-AFAppHash $app; source = [string]$source.provenance; at = [DateTime]::UtcNow.ToString('o') }
         if ((Convert-AppForgeVersion $source.version) -lt (Convert-AppForgeVersion $app.version)) { throw 'Source version is below the configured minimum.' }
@@ -107,7 +122,8 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         }
         $installerDirectory = if ($app.usePsadt) { Join-Path $payload 'Files' } else { $payload }
         $null = New-Item -ItemType Directory -Path $installerDirectory -Force
-        $installer = Join-Path $installerDirectory $app.installerName
+        $complex=Get-AppForgeProperty $packageApp 'packaging' $null
+        $installer = if($complex){Join-Path $directory ('source-artifact'+(Get-AFSourceArtifactExtension $packageApp))}else{Join-Path $installerDirectory $app.installerName}
         Set-AFJob $jobId 'running' 'download' ('Downloading version ' + $source.version)
         if ($source.localFile) {
             $local = Assert-AFSourcePath $source.localFile
@@ -117,21 +133,70 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
             if (-not @(Get-AppForgeAllowedHosts $app).Count) { throw 'Configure approved download domains.' }
             $null = Invoke-AppForgePublicDownload $source.url (Get-AppForgeAllowedHosts $app) $installer 536870912 1800
         }
-        $hash = Confirm-AppForgeInstaller $installer $app $source
+        $artifact=$installer
+        if($complex){
+            $hash=Confirm-AFPackageArtifactHash $artifact $source $complex.mode
+            $contents=Join-Path $payload 'Contents'
+            if($complex.mode -eq 'zip'){Expand-AFPackageZip $artifact $contents}
+            else{
+                $target=Assert-AppForgePath (Join-Path $contents $complex.setupPath)
+                $null=New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($target)) -Force
+                Copy-Item -LiteralPath $artifact -Destination $target
+            }
+            Add-AFPackageFiles $packageApp $contents
+            $installer=Assert-AppForgePath (Join-Path $contents $complex.setupPath)
+            if(-not (Test-Path -LiteralPath $installer -PathType Leaf)){throw 'The configured setup path was not found in the package.'}
+            # The known container hash authenticates its contents. Validate the
+            # selected MSI/EXE format separately, then verify its signer below.
+            $entrypointSource=@{sha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash}
+            $null=Confirm-AppForgeInstaller $installer $app $entrypointSource
+        }else{$hash = Confirm-AppForgeInstaller $installer $app $source}
         $signature = Confirm-AFPackageSignature $installer $app $source
-        Set-AFJob $jobId 'running' 'package' 'Hash and signature verified. Packaging without running the installer.'
-        $resolvedCode='';$upgradeCode='';$detectionVersion=[string]$source.version
-        if ($app.detectionType -eq 'msi' -and $app.productCode -ceq 'auto') {
-            $msi=Get-AFMsiIdentity $installer
-            $resolvedCode=$msi.ProductCode;$upgradeCode=$msi.UpgradeCode
-            $detectionVersion=(Convert-AppForgeVersion $msi.ProductVersion).ToString()
+        Set-AFJob $jobId 'running' 'package' 'Hash and installer trust policy verified. Packaging without running the installer.'
+        $resolvedCode='';$upgradeCode='';$detectionVersion=[string]$source.version;$patchCodes=@()
+        if ($app.installerType -eq 'msi' -and (-not $complex -or $complex.mode -ne 'patch')) {
+            $transforms=@(if($complex){foreach($name in $complex.transforms){Join-Path $contents $name}})
+            $msi=Get-AFMsiIdentity $installer $transforms
+            $resolvedCode=$msi.ProductCode
+            if($app.detectionType -eq 'msi' -and $app.productCode -cne 'auto' -and $app.productCode -ine $msi.ProductCode){throw 'Configured MSI Product Code differs from the verified installer.'}
+            $upgradeCode=$msi.UpgradeCode
+            if($app.detectionType -eq 'msi'){$detectionVersion=(Convert-AppForgeVersion $msi.ProductVersion).ToString()}
+        }elseif($complex -and $complex.mode -eq 'patch'){
+            $resolvedCode=$complex.targetProductCode
+            if($app.detectionType -eq 'msi' -and $app.productCode -ine $resolvedCode){throw 'MSP detection must use the exact target MSI Product Code.'}
+            $msp=Get-AFMspIdentity $installer
+            if($msp.patchCode -ine $complex.patchCode -or $resolvedCode -notin $msp.targetProductCodes){throw 'MSP metadata does not match the configured Patch Code and target Product Code.'}
+            $patchCodes=@($msp.patchCode)
         }elseif(Get-AppForgeProperty $packageApp 'registeredIdentity' $null){
             $target=[string](Get-AppForgeProperty $packageApp.registeredIdentity 'targetVersion' '')
             if($target){$detectionVersion=$target}
         }
+        if($complex -and $complex.patches.Count){
+            foreach($name in $complex.patches){
+                $msp=Get-AFMspIdentity (Join-Path $contents $name)
+                if($resolvedCode -notin $msp.targetProductCodes){throw 'An additional MSP targets a different MSI product.'}
+                if($msp.patchCode -in $patchCodes){throw 'Duplicate MSI patch identity.'}
+                $patchCodes+=@($msp.patchCode)
+            }
+        }
         $iconPath=[string](Get-AppForgeProperty $app 'iconPath' '')
         if($iconPath){$iconTarget=Join-Path $directory ('app-icon'+[IO.Path]::GetExtension($iconPath));Copy-Item -LiteralPath $iconPath -Destination $iconTarget}
         $templates = New-AFTemplates $packageApp $source.version $resolvedCode $detectionVersion $upgradeCode
+        if($complex){
+            $templates['Install-Application.cmd']=New-AFComplexInstallCommand $packageApp
+            if($complex.mode -eq 'patch'){
+                $templates['Require-Installed.ps1']="`$ErrorActionPreference='Stop'`ntry { `$msi=New-Object -ComObject WindowsInstaller.Installer; if(`$msi.ProductState('"+$complex.targetProductCode+"') -eq 5){Write-Output 1}else{Write-Output 0}; exit 0 } catch {Write-Output 0; exit 0}`n"
+                $templates['Uninstall-Application.cmd']='@echo off'+"`r`n"+'msiexec.exe /package '+$complex.targetProductCode+' /uninstall '+$complex.patchCode+' /qn /norestart'+"`r`n"+'exit /b %ERRORLEVEL%'
+            }elseif($app.installerType -eq 'msi'){
+                $templates['Uninstall-Application.cmd']='@echo off'+"`r`n"+'msiexec.exe /x '+$resolvedCode+' /qn /norestart'+"`r`n"+'exit /b %ERRORLEVEL%'
+            }
+            if($patchCodes.Count){
+                $templates['Detect-App.ps1']=New-AFMspDetectionScript $resolvedCode $patchCodes (Get-AFRunAsAccount $app) $(if($complex.mode -eq 'patch'){''}else{$detectionVersion})
+                # Product-only detection would skip an MSP on an already installed
+                # base product. Patch detection always checks real Installer state.
+                $templates.Remove('detection-rule.json')
+            }
+        }
         if($templates.ContainsKey('app.json')){
             $deployment=$templates['app.json']|ConvertFrom-Json
             $deployment.install[0]|Add-Member -NotePropertyName sha256 -NotePropertyValue $hash.ToLowerInvariant() -Force
@@ -159,6 +224,9 @@ function Invoke-AFPrepare([string]$AppId,[switch]$DiscoverOnly,[string]$RetryOf 
         if ($packages.Count -ne 1 -or $packages[0].Length -eq 0) { throw 'Exactly one intunewin package is required.' }
         $inventory = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { @{ relative = $_.FullName.Substring($directory.Length+1); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } })
         $metadata = @{ schemaVersion = 1; releaseId = $releaseId; app = $app; version = [string]$source.version; packagePath = $packages[0].FullName; packageSha256 = (Get-FileHash -LiteralPath $packages[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant(); installerPath = $installer; installerSha256 = $hash.ToLowerInvariant(); detectionPath = Join-Path $directory 'Detect-App.ps1'; detectionSha256 = (Get-FileHash -LiteralPath (Join-Path $directory 'Detect-App.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); configurationSha256 = $configHash; iconFile=$(if($iconPath){$iconTarget}else{''}); signature = $signature; source = $source.provenance; files = $inventory; createdAt = [DateTime]::UtcNow.ToString('o'); installationTested = $false }
+        $metadata.installerPath=$artifact
+        if($complex){$metadata.packaging=$complex;$metadata.entrypointPath=$installer;$metadata.entrypointSha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()}
+        if($patchCodes.Count){$metadata.patchProductCode=$resolvedCode;$metadata.patchCodes=$patchCodes}
         $metadata.sourceSettingsSha256=$sourceSettingsHash
         $metadata.detectionVersion=$detectionVersion
         $metadata.resolvedApplication=$packageApp

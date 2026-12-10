@@ -1,5 +1,20 @@
 # Network paths are permitted only for an explicitly configured installer feed.
 # Application state, credentials, output and imported configuration remain local.
+function Get-AFSourceArtifactExtension($Recipe) {
+    # A ZIP/MSP is the source artifact; installerType describes the setup inside
+    # the ZIP or the Windows Installer operation, not the container extension.
+    $packaging=Get-AppForgeProperty $Recipe 'packaging' $null
+    $mode=[string](Get-AppForgeProperty $packaging 'mode' 'installer')
+    switch($mode){
+        'zip' {return '.zip'}
+        'patch' {return '.msp'}
+        'installer' {
+            if($Recipe.installerType -notin @('exe','msi')){throw 'Source requires a supported EXE/MSI installer type.'}
+            return '.'+$Recipe.installerType
+        }
+        default {throw 'Source packaging mode must be installer, zip or patch.'}
+    }
+}
 function Assert-AFSourcePath([string]$Path,[switch]$Directory,[switch]$SyntaxOnly) {
     if (-not $Path -or $Path.Length -gt 240 -or $Path -match '[\x00-\x1f"<>|?*]' -or $Path.StartsWith('\\?\') -or $Path.StartsWith('\\.\')) { throw 'Choose an explicit local or SMB source path.' }
     if ($Path -match '^\\\\') {
@@ -37,7 +52,8 @@ function Get-AFLocalFeed($Recipe) {
     $feed=[IO.File]::ReadAllText($path)|ConvertFrom-Json
     $null=Convert-AppForgeVersion ([string]$feed.version)
     $file=[string](Get-AppForgeProperty $feed 'installer' '')
-    if ($file -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.(exe|msi)$' -or [IO.Path]::GetExtension($file) -ine ('.'+$Recipe.installerType)) { throw 'The source manifest must identify one matching EXE/MSI filename.' }
+    $extension=Get-AFSourceArtifactExtension $Recipe
+    if ($file -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.(exe|msi|zip|msp)$' -or [IO.Path]::GetExtension($file) -ine $extension) { throw ('The source manifest must identify one matching '+$extension+' filename for the configured packaging mode.') }
     $installer=Assert-AFSourcePath (Join-Path $folder $file)
     if (-not $installer.StartsWith($folder+'\',[StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'The installer is missing or outside its configured source folder.' }
     $hash=[string](Get-AppForgeProperty $feed 'sha256' '')
