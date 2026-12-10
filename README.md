@@ -58,13 +58,13 @@ Requirements: Windows 10/11, Windows PowerShell 5.1, .NET Framework 4.8.
 
 ## Documentation
 
-- [Profile guide](PROFILE-GUIDE.md) — add or customise applications, internal and licensed software
-- [Advanced settings](ADVANCED-SETTINGS.md) — architecture, detection, commands, retention
-- [Packaging and version safety](PACKAGING-SAFETY.md) — ZIP/MST/MSP, profile reviews and assignment rollback
-- [Local validation](LOCAL-VALIDATION.md) — tested scope and remaining live checks for version 2.2
-- [Catalogue workflow](CATALOGUE-WORKFLOW.md) and [JSON/API imports](API-IMPORT.md)
-- [Test checklist](TEST-CHECKLIST.md) — validate in a test tenant before production
-- [Release notes](RELEASE-NOTES.md)
+- [Profile guide](docs/PROFILE-GUIDE.md) — add or customise applications, internal and licensed software
+- [Advanced settings](docs/ADVANCED-SETTINGS.md) — architecture, detection, commands, retention
+- [Packaging and version safety](docs/PACKAGING-SAFETY.md) — ZIP/MST/MSP, profile reviews and assignment rollback
+- [Local validation](docs/LOCAL-VALIDATION.md) — tested scope and remaining live checks for version 2.2
+- [Catalogue workflow](docs/CATALOGUE-WORKFLOW.md) and [JSON/API imports](docs/API-IMPORT.md)
+- [Test checklist](docs/TEST-CHECKLIST.md) — validate in a test tenant before production
+- [Release notes](CHANGELOG.md)
 
 ## Upgrading
 
