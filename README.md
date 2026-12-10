@@ -30,9 +30,7 @@ No device agent, no server, no installation: one folder on an admin workstation.
 
 ## Download
 
-Extract **`Intune-App-Automation-Portable-2.2-UI-Trust-Fix.zip`** to a short folder such as `C:\IntuneUpdates` and run `IntuneAppAutomation.exe`. Close the previous console before replacing its files. The complete catalogue is included.
-
-This portable delivery reuses the existing thin EXE launcher with the updated 2.2 scripts. Its Windows file version remains 2.0.0.0; no new EXE was compiled. `Start-IntuneAutomation.cmd` is the script entry point.
+Download the latest ZIP from [Releases](../../releases), extract it to a short folder such as `C:\IntuneUpdates` and run `IntuneAppAutomation.exe`. Close the previous console before replacing its files. The complete catalogue is included.
 
 Requirements: Windows 10/11, Windows PowerShell 5.1, .NET Framework 4.8.
 
