@@ -4,6 +4,8 @@
 . (Join-Path $PSScriptRoot 'Catalogue.Api.ps1')
 . (Join-Path $PSScriptRoot 'Console.Workflow.ps1')
 . (Join-Path $PSScriptRoot 'Console.TrustUi.ps1')
+. (Join-Path $PSScriptRoot 'Console.ComplexUi.ps1')
+. (Join-Path $PSScriptRoot 'Console.SafetyUi.ps1')
 function Invoke-ConsoleSafe([scriptblock]$Action){
     try{& $Action}catch{
         $script:Console.controls.StatusText.Text=$_.Exception.Message
@@ -74,7 +76,7 @@ function Update-ConsoleApplications {
 function Update-ConsoleActionState {
     $ready=-not $script:Console.busy
     $selected=$null -ne $script:Console.controls.ApplicationsGrid.SelectedItem
-    foreach($name in @('EditAppButton','RemoveAppButton')){$script:Console.controls[$name].IsEnabled=$ready -and $selected}
+    foreach($name in @('EditAppButton','RemoveAppButton','VersionSafetyButton')){if($script:Console.controls.ContainsKey($name)){$script:Console.controls[$name].IsEnabled=$ready -and $selected}}
     $enabled=@($script:Console.document.apps|Where-Object enabled).Count -gt 0
     foreach($name in @('SourceCheckButton','CheckButton','PrepareButton','PublishButton','ReconcileButton')){$script:Console.controls[$name].IsEnabled=$ready -and $enabled}
     $publishable=@($script:Console.document.apps|Where-Object {$_.enabled -and $_.autoPublish -and @((Get-AppForgeProperty $_ 'groups' @())|Where-Object {-not (Get-AppForgeProperty $_ 'exclude' $false)}).Count}).Count -gt 0
@@ -261,6 +263,16 @@ function Update-ConsoleEditorCompleteness {
         $script:Editor.save.IsEnabled=$true
     }catch{$script:Editor.validation.Text=$_.Exception.Message;$script:Editor.save.IsEnabled=$script:Editor.catalogueMode -and (Get-ConsoleEditorValue 'id') -match '^[A-Za-z0-9_-]{1,80}$'}
 }
+function Set-ConsoleOptionalEditorSetting($Entry,[string]$Name,$Value,[bool]$IsDefault){
+    # Preserve omitted/default settings on an unchanged profile. Saving the editor
+    # must not create a different safety contract just by adding false or [].
+    $original=$null
+    if($script:Editor.original){$original=$script:Editor.original.PSObject.Properties[$Name]}
+    if(-not $IsDefault -or $original){
+        if($IsDefault -and $original -and $null -eq $original.Value){$Value=$null}
+        $Entry|Add-Member $Name $Value -Force
+    }
+}
 function Read-ConsoleEditorEntry {
     $entry=[pscustomobject]@{
         id=(Get-ConsoleEditorValue 'id');enabled=[bool]$script:Editor.enabled.IsChecked;autoPublish=[bool]$script:Editor.auto.IsChecked
@@ -297,6 +309,10 @@ function Read-ConsoleEditorEntry {
         'github' {$source['url']=Get-ConsoleEditorValue 'sourceUrl';$source['assetPattern']=Get-ConsoleEditorValue 'assetPattern';$source['versionPattern']=Get-ConsoleEditorValue 'versionPattern'}
         {$_ -in @('json','evergreen')} {
             $source['url']=Get-ConsoleEditorValue 'sourceUrl';$source['versionField']=Get-ConsoleEditorValue 'versionField';$source['urlField']=Get-ConsoleEditorValue 'urlField';$source['hashField']=Get-ConsoleEditorValue 'hashField'
+            foreach($pair in @(@('downloadTemplate','urlField'),@('checksumTemplate','hashField'))){
+                $template=Get-ConsoleEditorValue $pair[0]
+                if($template){$source[$pair[0]]=$template;$source[$pair[1]]=''}
+            }
             $source['itemsPath']=Get-ConsoleEditorValue 'itemsPath'
             $selection=Get-ConsoleEditorValue 'sourceSelection'
             if($selection){$source['select']=$selection|ConvertFrom-Json}
@@ -310,9 +326,12 @@ function Read-ConsoleEditorEntry {
     foreach($field in @('architecture','iconPath','restartBehavior')){$entry|Add-Member $field (Get-ConsoleEditorValue $field) -Force}
     $entry|Add-Member minimumOS ((Get-ConsoleEditorValue 'minimumOS') -replace '^Windows (10|11) (.+)$','v$1_$2') -Force
     $entry|Add-Member uninstallPrevious ((Get-ConsoleEditorValue 'uninstallPrevious') -eq 'true') -Force
-    $entry|Add-Member updateOnly ((Get-ConsoleEditorValue 'updateOnly') -eq 'true') -Force
-    $entry|Add-Member deferIfRunning @(([string](Get-ConsoleEditorValue 'deferIfRunning')).Split(',')|ForEach-Object {$_.Trim()}|Where-Object {$_}) -Force
-    $entry|Add-Member dependencies @($script:Editor.dependencies|ForEach-Object {[pscustomobject]@{id=$_.id.Trim();autoInstall=[bool]$_.autoInstall}}) -Force
+    $updateOnly=(Get-ConsoleEditorValue 'updateOnly') -eq 'true'
+    Set-ConsoleOptionalEditorSetting $entry 'updateOnly' $updateOnly (-not $updateOnly)
+    $deferred=@(([string](Get-ConsoleEditorValue 'deferIfRunning')).Split(',')|ForEach-Object {$_.Trim()}|Where-Object {$_})
+    Set-ConsoleOptionalEditorSetting $entry 'deferIfRunning' $deferred ($deferred.Count -eq 0)
+    $dependencies=@($script:Editor.dependencies|ForEach-Object {[pscustomobject]@{id=$_.id.Trim();autoInstall=[bool]$_.autoInstall}})
+    Set-ConsoleOptionalEditorSetting $entry 'dependencies' $dependencies ($dependencies.Count -eq 0)
     $keep=0;$age=0
     if(-not [int]::TryParse((Get-ConsoleEditorValue 'keepVersions'),[ref]$keep) -or -not [int]::TryParse((Get-ConsoleEditorValue 'minimumAgeDays'),[ref]$age)){throw 'Cleanup retention and age must be whole numbers.'}
     $entry|Add-Member cleanup @{enabled=((Get-ConsoleEditorValue 'cleanupEnabled') -eq 'true');keepVersions=$keep;minimumAgeDays=$age} -Force
@@ -330,6 +349,7 @@ function Read-ConsoleEditorEntry {
     $entry|Add-Member assignmentSettings $assignmentOptions -Force
     $null=Get-AFAppOptions $entry
     $entry|Add-Member detectionOutput (Get-ConsoleEditorValue 'detectionOutput') -Force
+    Read-ConsoleComplexPackaging $entry
     if($script:Editor.catalogueMode){
         $metadata=Get-AppForgeProperty $entry 'catalogue' ([pscustomobject]@{})
         $metadata|Add-Member trustReviewRequired (-not [bool]$script:Editor.trustApproved.IsChecked) -Force
@@ -389,13 +409,16 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode){
     Add-ConsoleEditorField installerLocale 'WinGet installer language (blank for language-neutral)' (Get-AppForgeProperty $source 'installerLocale' '')
     Add-ConsoleEditorField localManifest 'Local / SMB update manifest filename' (Get-AppForgeProperty $source 'manifest' 'latest.json')
     Add-ConsoleEditorField versionField 'JSON version field' (Get-AppForgeProperty $source 'versionField' 'version')
-    Add-ConsoleEditorField urlField 'JSON download URL field' (Get-AppForgeProperty $source 'urlField' 'url')
-    Add-ConsoleEditorField hashField 'JSON SHA-256 field' (Get-AppForgeProperty $source 'hashField' 'sha256')
+    Add-ConsoleEditorField urlField 'JSON download URL field (blank when using a template)' (Get-AppForgeProperty $source 'urlField' $(if(Get-AppForgeProperty $source 'downloadTemplate' ''){''}else{'url'}))
+    Add-ConsoleEditorField downloadTemplate 'Download URL template (optional; use {version})' (Get-AppForgeProperty $source 'downloadTemplate' '')
+    Add-ConsoleEditorField hashField 'JSON SHA-256 field (blank when using a checksum template)' (Get-AppForgeProperty $source 'hashField' $(if(Get-AppForgeProperty $source 'checksumTemplate' ''){''}else{'sha256'}))
+    Add-ConsoleEditorField checksumTemplate 'Checksum-file URL template (optional; use {version})' (Get-AppForgeProperty $source 'checksumTemplate' '')
     Add-ConsoleEditorField itemsPath 'JSON installer array path (blank for root array or a single object)' (Get-AppForgeProperty $source 'itemsPath' '')
     $selection=Get-AppForgeProperty $source 'select' $null
     Add-ConsoleEditorField sourceSelection 'Exact JSON installer filters, e.g. {"Architecture":"x64","Type":"msi"}' $(if($selection){$selection|ConvertTo-Json -Compress}else{''})
     $panel=$panels.Packaging;$script:Editor.panel=$panel
     $hint=[Windows.Controls.TextBlock]::new();$hint.Text='Catalogue profiles include these settings. Custom apps need silent commands, uninstall, detection and approved download/publisher rules.';$hint.TextWrapping='Wrap';$hint.Margin='0,0,0,8';$panel.Children.Add($hint)|Out-Null
+    Add-ConsoleComplexEditorFields $Entry
     $install=Get-AppForgeProperty $Entry 'installation' ([pscustomobject]@{});$detect=Get-AppForgeProperty $Entry 'detection' ([pscustomobject]@{})
     Add-ConsoleEditorField installerType 'Installer type' (Get-AppForgeProperty $install 'type' $(if($Entry){''}else{'msi'})) @('','msi','exe')
     Add-ConsoleEditorField installerFamily 'Installer family (used to detect source format changes)' (Get-AppForgeProperty $install 'family' '') @('','msi','wix','inno','nullsoft','burn','exe')
@@ -587,7 +610,10 @@ function Initialize-ConsoleUi([string]$Root,[string]$Config,[string]$State){
     $controls.MaximizeButton.Add_Click({Switch-ConsoleWindowState})
     $controls.CloseButton.Add_Click({$script:Console.window.Close()})
     $window.Add_Closing({if($script:Console.busy){$_.Cancel=$true;$script:Console.controls.StatusText.Text='Wait for the current operation before closing.'}})
-    $controls.AddAppButton.Add_Click({Invoke-ConsoleSafe {$dialog=New-ConsoleAppEditor $null -CatalogueMode;$dialog.ShowDialog()|Out-Null;$dialog=New-ConsoleCatalogueWindow;$dialog.ShowDialog()|Out-Null}})
+    $controls.AddAppButton.Add_Click({Invoke-ConsoleSafe {
+        $dialog=New-ConsoleAppEditor $null -CatalogueMode
+        if($dialog.ShowDialog() -eq $true){$dialog=New-ConsoleCatalogueWindow;$dialog.ShowDialog()|Out-Null}
+    }})
     $controls.CatalogueButton.Add_Click({Invoke-ConsoleSafe {$dialog=New-ConsoleCatalogueWindow;$dialog.ShowDialog()|Out-Null}})
     $controls.ImportProfileButton.Add_Click({Invoke-ConsoleSafe {$files=Select-ConsoleProfileFile;if($files){$dialog=New-ConsoleCatalogueWindow 'importJson' $files;$dialog.ShowDialog()|Out-Null}}})
     $controls.EditAppButton.Add_Click({Invoke-ConsoleSafe {$dialog=New-ConsoleAppEditor (Get-ConsoleSelectedEntry);$dialog.ShowDialog()|Out-Null}})
@@ -600,6 +626,7 @@ function Initialize-ConsoleUi([string]$Root,[string]$Config,[string]$State){
     $controls.PrepareButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Prepare}})
     $controls.PublishButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Publish}})
     $controls.ReconcileButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Reconcile}})
+    Add-ConsoleSafetyAction
     $controls.SaveConnectionButton.Add_Click({Invoke-ConsoleSafe {Save-ConsoleConnection}})
     $controls.ConnectionButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Connection}})
     $controls.GroupsButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Groups}})

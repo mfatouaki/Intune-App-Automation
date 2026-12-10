@@ -1,5 +1,6 @@
 # Local policy, separate from imported application/catalogue data.
-# The operator explicitly authorizes WinGet's hash + valid-signature policy.
+# The operator explicitly authorizes trust in official WinGet manifest hashes.
+# The legacy wingetSigned/wingetSignedInstallers setting names are retained for compatibility.
 function Get-AFTrustPolicy {
     $result=@{schemaVersion=1;wingetSignedInstallers=$false}
     if(-not (Get-Variable AppForgeRoot -Scope Script -ErrorAction SilentlyContinue)){return $result}
@@ -17,7 +18,7 @@ function Set-AFTrustPolicy([bool]$EnableWinGetSignedInstallers) {
     $path=Assert-AppForgePath (Join-Path $script:AppForgeRoot 'trust-policy.json')
     $policy=@{schemaVersion=1;wingetSignedInstallers=$EnableWinGetSignedInstallers;accountSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;updatedAt=[DateTime]::UtcNow.ToString('o')}
     Write-AppForgeJSON $path $policy
-    if(Get-Command Write-AFAudit -ErrorAction SilentlyContinue){Write-AFAudit 'local-trust-policy' 'winget' ('Signed installer policy enabled: '+$EnableWinGetSignedInstallers)}
+    if(Get-Command Write-AFAudit -ErrorAction SilentlyContinue){Write-AFAudit 'local-trust-policy' 'winget' ('WinGet manifest hash policy enabled: '+$EnableWinGetSignedInstallers)}
     return Get-AFTrustPolicy
 }
 function Test-AFAppTrustConfigured($App) {
@@ -30,7 +31,7 @@ function Assert-AFInstallerTrustPolicy($App,$Source) {
     $pins=Get-AppForgeProperty $App 'trustedPublishers' @()
     if(@($pins|Where-Object {$_}).Count){return}
     if(-not (Test-AFAppTrustConfigured $App)){throw 'Configure exact approved signer names or a supported WinGet signature policy.'}
-    if(-not (Get-AFTrustPolicy).wingetSignedInstallers){throw 'Enable the local WinGet signed-installer policy in Connection, or configure exact approved signers.'}
+    if(-not (Get-AFTrustPolicy).wingetSignedInstallers){throw 'Enable the local WinGet manifest hash policy in Connection, or configure exact approved signers.'}
     if(Get-AppForgeProperty $Source 'isFallback' $false){throw 'An alternate source cannot inherit the WinGet signature policy. Configure exact signers.'}
     $authority=Get-AppForgeProperty $Source 'authority' $null
     $id=[string]$App.packageId
@@ -47,8 +48,9 @@ function Confirm-AFPackageSignature([string]$Path,$App,$Source) {
     if($pins.Count){return Confirm-AFSignature $Path $pins}
     # Hash and source-domain checks have already passed before this call.
     $signature=Get-AuthenticodeSignature -LiteralPath $Path
-    # Unsigned vendors (7-Zip): the SHA-256 from the reviewed WinGet manifest is the trust anchor, as in winget itself.
-    # A present but invalid signature (tampered, untrusted, expired) is still rejected.
+    # Restore the maintainer's WinGet behaviour: an unsigned installer may use
+    # the verified official manifest SHA-256. A present but invalid signature
+    # is still rejected, and exact signer pins were enforced above.
     if($signature.Status -eq 'NotSigned'){return @{status='NotSigned';publisher='';subject='';thumbprint='';policy='wingetHash';manifestUrl=$Source.authority.manifestUrl}}
     if($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate){throw ('Authenticode signature rejected: '+$signature.Status)}
     $signer=$signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)

@@ -14,6 +14,11 @@ function Get-AFRetentionSignature($Relations){
     return (@($clean|ForEach-Object {($_.'@odata.type'+'|'+$_.targetId+'|'+$_.targetType+'|'+(Get-AppForgeProperty $_ 'dependencyType' '')+'|'+(Get-AppForgeProperty $_ 'supersedenceType' ''))}|Sort-Object) -join "`n")
 }
 function Test-AFRetentionAssignments($Actual,$Publication){
+    # The immutable target journal remains after a confirmed group move. An
+    # unassigned historical version is eligible; any new assignment protects it.
+    if((Get-AppForgeProperty $Publication 'phase' '') -eq 'pilot-removed'){
+        return @($Actual).Count -eq 0
+    }
     $expected=Get-AFPublicationTargets ([pscustomobject]$Publication)
     if(@($Actual).Count -ne @($expected).Count){return $false}
     foreach($item in $expected){
@@ -34,10 +39,13 @@ function Get-AFIntuneRetentionPlan($App){
     $settings=Get-AppForgeProperty $App 'intuneRetention' $null
     if(-not $settings -or -not (Get-AppForgeProperty $settings 'enabled' $false)){return @{enabled=$false;candidates=@();protected=@();updates=@();snapshot='';tenant='';app=$App.id}}
     $context=Assert-AFGraphContext;$tenant=[string]$context.TenantId
+    Assert-AFNoUnresolvedRollback $App.id
+    $rollbackReleases=Get-AFPendingRollbackReleases $App.id
     $pending=Get-AFRows "SELECT id FROM intune_retention_actions WHERE tenant_id=@tenant AND local_app_id=@app AND state<>'completed'" @{tenant=$tenant;app=$App.id}
     if($pending.Count){throw 'Earlier Intune cleanup is unresolved. Review its journal before enabling another cleanup; no automatic retry.'}
     $rows=Get-AFRows 'SELECT p.*,r.version,r.app_id AS local_app_id FROM publications p JOIN releases r ON r.id=p.release_id WHERE r.app_id=@app AND p.tenant_id=@tenant ORDER BY p.started_at DESC,p.id DESC' @{app=$App.id;tenant=$tenant}
-    if(@($rows|Where-Object {$_['phase'] -ne 'published-pilot'}).Count){throw 'Publication is unresolved. Intune retention stopped.'}
+    if(@($rows|Where-Object {$_['phase'] -notin @('published-pilot','pilot-removed')}).Count){throw 'Publication is unresolved. Intune retention stopped.'}
+    $active=@($rows|Where-Object {$_['phase'] -eq 'published-pilot'}|Select-Object -First 1)
     $all=Get-AFGraphCollection '/beta/deviceAppManagement/mobileApps?$top=100'
     if($all.Count -gt 2000){throw 'Intune retention scan exceeds 2000 apps.'}
     $remote=@{};foreach($item in $all){if($remote.ContainsKey([string]$item.id)){throw 'Duplicate remote app identity.'};$remote[[string]$item.id]=$item}
@@ -62,6 +70,7 @@ function Get-AFIntuneRetentionPlan($App){
     $candidates=@();$assignments=@{}
     foreach($id in $wanted){
         $reason=''
+        if($owned[$id]['release_id'] -in $rollbackReleases -or ($active.Count -and $active[0]['app_id'] -ceq $id)){$protected+=[pscustomobject]@{id=$id;reason='Active publication or pending rollback'};continue}
         foreach($parent in $relations.Keys){foreach($relation in $relations[$parent]){
             if($relation.targetId -ine $id){continue}
             if($relation.'@odata.type' -eq '#microsoft.graph.mobileAppDependency' -or -not $owned.ContainsKey($parent)){$reason='Referenced by a dependency or external supersedence';break}
@@ -109,6 +118,7 @@ function Invoke-AFConfiguredIntuneRetention($App){
             $current=Invoke-AppForgeGraph GET $path
             if($current.notes -cne $candidate.marker -or $current.displayVersion -cne $candidate.version -or (Get-AppForgeProperty $current '@odata.type' '') -cne '#microsoft.graph.win32LobApp' -or $current.publishingState -cne 'published' -or (Get-AppForgeProperty $current.installExperience 'runAsAccount' '') -cne (Get-AFRunAsAccount $App)){throw 'Candidate changed before deletion.'}
             $pub=Get-AFRows 'SELECT * FROM publications WHERE app_id=@id AND tenant_id=@tenant' @{id=$candidate.id;tenant=$plan.tenant}
+            if($candidate.releaseId -in (Get-AFPendingRollbackReleases $App.id)){throw 'A rollback preview now protects this version.'}
             if($pub.Count -ne 1 -or -not (Test-AFRetentionAssignments (Get-AFGraphCollection ($path+'/assignments')) $pub[0])){throw 'Assignments changed before deletion.'}
             # Fresh global reference check after unlinking. A new dependency stops deletion.
             $all=Get-AFGraphCollection '/beta/deviceAppManagement/mobileApps?$top=100'

@@ -75,7 +75,7 @@ Place the entitled/internal setup in a dedicated folder such as `\\server\softwa
 }
 ```
 
-Use a relative EXE/MSI filename of the configured type, exact approved signer, silent commands and real detection. The task account must read the share. State and credentials stay in a separate local folder. The older `appforge-update.json` filename remains supported for existing configurations.
+Use a relative filename of the configured type, exact approved signer, silent commands and real detection. ZIP and MSP sources use their matching package mode in [Packaging and version safety](PACKAGING-SAFETY.md). The task account must read the share. State and credentials stay in a separate local folder. The older `appforge-update.json` filename remains supported for existing configurations.
 
 ## Alternate sources
 

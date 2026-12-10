@@ -13,6 +13,8 @@
 . (Join-Path $PSScriptRoot 'Detection.Generated.ps1')
 . (Join-Path $PSScriptRoot 'App.Options.ps1')
 . (Join-Path $PSScriptRoot 'Package.Cleanup.ps1')
+. (Join-Path $PSScriptRoot 'App.Safety.ps1')
+. (Join-Path $PSScriptRoot 'Packaging.Complex.ps1')
 
 function Initialize-AF([string]$Root, [string]$DataDirectory = '') {
     $script:AFRoot = Assert-AppForgePlainPath $Root -Directory
@@ -25,6 +27,7 @@ function Initialize-AF([string]$Root, [string]$DataDirectory = '') {
     if (-not ('AppForgeGui.Sqlite' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'Sqlite.cs') }
     [AppForgeGui.Sqlite]::Initialize($script:AFDatabase,[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'schema.sql')))
     $null=Invoke-AFDb 'CREATE TABLE IF NOT EXISTS package_archives(release_id TEXT PRIMARY KEY,archived_at TEXT NOT NULL)' @{}
+    Initialize-AFSafety
     $schema = Invoke-AFDb 'SELECT version FROM schema_info' @{}
     if ($schema.Rows.Count -ne 1 -or $schema.Rows[0]['version'] -ne 1) { throw 'Unsupported SQLite schema version.' }
     $script:AFConfigPath = Join-Path $script:AppForgeRoot 'configuration.json'
@@ -75,7 +78,7 @@ function Convert-AFApp($Raw) {
     $installerFamily=[string](Get-AppForgeProperty $Raw 'installerFamily' '')
     if($signaturePolicy -notin @('exactPublishers','wingetSigned')){throw 'Unknown installer signature policy.'}
     if($installerFamily -and $installerFamily -notin @('msi','wix','inno','nullsoft','burn','exe')){throw 'Unsupported installer family.'}
-    if($signaturePolicy -eq 'wingetSigned' -and ($Raw.sourceType -ne 'winget' -or -not $installerFamily)){throw 'The signed WinGet policy requires a WinGet source and an explicit installer family.'}
+    if($signaturePolicy -eq 'wingetSigned' -and ($Raw.sourceType -ne 'winget' -or -not $installerFamily)){throw 'The WinGet manifest hash policy requires a WinGet source and an explicit installer family.'}
     $discovery=[string](Get-AppForgeProperty $Raw 'versionDiscovery' '')
     if($discovery -notin @('','microsoftIndex')){throw 'Invalid version discovery method.'}
     $registryName=[string](Get-AppForgeProperty $Raw 'registryDisplayName' '')
@@ -90,6 +93,8 @@ function Convert-AFApp($Raw) {
     # Explicit PSADT opt-in, not the legacy default.
     if ($null -eq $rawCopy.PSObject.Properties['usePsadt']) { $rawCopy | Add-Member -NotePropertyName usePsadt -NotePropertyValue $false }
     $normalized = Convert-AppForgeRecipe $rawCopy $null
+    $complex=Convert-AFComplexPackaging (Get-AppForgeProperty $Raw 'packaging' $null) $normalized
+    if($complex){$normalized|Add-Member packaging $complex -Force}
     if($signaturePolicy -ne 'exactPublishers'){$normalized|Add-Member signaturePolicy $signaturePolicy -Force}
     if($installerFamily){$normalized|Add-Member installerFamily $installerFamily -Force}
     $settingsMode=[string](Get-AppForgeProperty $Raw 'installerSettingsMode' 'fixed')
@@ -175,6 +180,7 @@ function Convert-AFApp($Raw) {
         }
         $normalized|Add-Member -NotePropertyName fallbackSources -NotePropertyValue @($checkedFallbacks.ToArray()) -Force
     }
+    if((Get-AppForgeProperty (Get-AppForgeProperty $normalized 'packaging' $null) 'mode' '') -eq 'patch'){$normalized|Add-Member updateOnly $true -Force}
     return $normalized
 }
 function Get-AFApp([string]$Id) {

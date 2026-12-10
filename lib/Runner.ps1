@@ -80,7 +80,7 @@ function Convert-UpdateApplication($Entry) {
         $raw|Add-Member fallbackSources @(foreach($alternate in $fallbacks){Set-UpdateSourceFields ([pscustomobject]@{}) $alternate}) -Force
     }
     if(-not $profileId -and -not $source){throw ($Entry.id+': specify a profile or update source.')}
-    foreach($field in @('cleanup','intuneRetention','assignmentSettings','updateOnly','deferIfRunning','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
+    foreach($field in @('packaging','cleanup','intuneRetention','assignmentSettings','updateOnly','deferIfRunning','architecture','minimumOS','dependencies','iconPath','restartBehavior','signaturePolicy')){if($null -ne $Entry.PSObject.Properties[$field]){$raw|Add-Member $field $Entry.$field -Force}}
     $raw|Add-Member usePsadt $false -Force
     $raw|Add-Member detectionOutput ([string](Get-AppForgeProperty $Entry 'detectionOutput' 'script')) -Force
     $raw|Add-Member selected $true -Force
@@ -151,11 +151,12 @@ function Set-UpdateEngineConfiguration($Document,[switch]$SkipConnectionValidati
 function Get-UpdateIntuneBaseline($App) {
     $tenant=(Get-AFConfig).connection.tenantId
     $attempts=Get-AFRows 'SELECT p.*,r.version FROM publications p JOIN releases r ON r.id=p.release_id WHERE r.app_id=@app AND p.tenant_id=@tenant ORDER BY p.started_at DESC' @{app=$App.id;tenant=$tenant}
-    # Older versions whose groups moved to a newer one are expected; only the latest must still be assigned.
-    $latestAssigned=-not @($attempts).Count -or $attempts[0]['phase'] -eq 'published-pilot'
+    Assert-AFNoUnresolvedRollback $App.id
+    # After rollback, the active version can be older than the most recent attempt.
+    $active=@($attempts|Where-Object {$_['phase'] -eq 'published-pilot'})
     $unresolved=@($attempts|Where-Object {$_['phase'] -notin @('published-pilot','pilot-removed')})
-    if(-not $latestAssigned -or $unresolved.Count){throw 'An earlier publication is unresolved or its assignments were removed. Reconcile it before another update.'}
-    $id=if($attempts.Count){[string]$attempts[0]['app_id']}else{[string]$App.supersededAppId}
+    if(($attempts.Count -and -not $active.Count) -or $unresolved.Count){throw 'An earlier publication is unresolved or its assignments were removed. Reconcile it before another update.'}
+    $id=if($active.Count){[string]$active[0]['app_id']}else{[string]$App.supersededAppId}
     if(-not $id){
         # Never guess which existing application should be superseded.
         $duplicates=@((Get-AFIntuneApps)|Where-Object { $_.displayName -ieq $App.name -or ([string]$_.displayName).StartsWith($App.name+' ',[StringComparison]::OrdinalIgnoreCase) })
@@ -167,7 +168,7 @@ function Get-UpdateIntuneBaseline($App) {
     if([string]$remote.publisher -ine [string]$App.vendor){throw 'Intune publisher does not match this profile. Check intuneAppId and publisher.'}
     if([string]$remote.displayName -ine [string]$App.name -and [string]$remote.displayName -ine ($App.name+' '+$remote.displayVersion)){throw 'Intune application name does not match this profile. Check intuneAppId or set name to the existing Intune name.'}
     if((Get-AppForgeProperty $remote.installExperience 'runAsAccount' '') -cne (Get-AFRunAsAccount $App)){throw 'Intune installation context differs from this profile.'}
-    if($attempts.Count -and [string](Get-AppForgeProperty $remote 'notes' '') -cne [string]$attempts[0]['marker']){throw 'Tracked Intune application ownership changed. Review before updating.'}
+    if($active.Count -and [string](Get-AppForgeProperty $remote 'notes' '') -cne [string]$active[0]['marker']){throw 'Tracked Intune application ownership changed. Review before updating.'}
     $version=[string]$remote.displayVersion
     $null=Convert-AppForgeVersion $version
     return @{version=$version;appId=$id;newApplication=$false}

@@ -108,6 +108,12 @@ function Remove-AFSelectedAssignments([string]$ReleaseId,[switch]$KeepAutomation
         $actionId=[Guid]::NewGuid().ToString('N');$at=[DateTime]::UtcNow.ToString('o')
         # A manual removal stops automation; moving groups to a newer version keeps it running.
         $operations=@((New-AFDbOperation "INSERT INTO deployment_actions(id,publication_id,kind,state,requested_by,requested_at,message) VALUES(@id,@publication,'remove-pilot','requested',@actor,@at,'Removing tracked assignments only')" @{id=$actionId;publication=$publication.id;actor=Get-AFActor;at=$at}))
+        # Preserve exact notification/deadline settings before removing old targets.
+        foreach($target in $targets){
+            $assignment=@($remote|Where-Object id -CEQ $target.id)[0]
+            $body=@{'@odata.type'='#microsoft.graph.mobileAppAssignment';intent=$assignment.intent;target=$assignment.target;settings=$assignment.settings}
+            $operations+=New-AFDbOperation 'INSERT OR REPLACE INTO assignment_snapshots(publication_id,group_id,body,captured_at) VALUES(@publication,@group,@body,@at)' @{publication=$publication.id;group=$target.groupId;body=($body|ConvertTo-Json -Depth 25 -Compress);at=$at}
+        }
         if(-not $KeepAutomation){$operations+=New-AFDbOperation 'UPDATE automation_policies SET enabled=0,changed_at=@at WHERE app_id=@app' @{at=$at;app=(Get-AFRelease $ReleaseId).app_id}}
         $operations+=New-AFAuditOperation 'assignments-removal-requested' $ReleaseId ($targets.Count.ToString()+' assignments created by this tool; other assignments preserved.')
         [AppForgeGui.Sqlite]::Batch($script:AFDatabase,$operations)
