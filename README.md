@@ -1,4 +1,14 @@
+<p align="center"><img src="docs/banner.svg" alt="Intune App Automation: Discover. Package. Publish." width="100%"></p>
+
 <h1 align="center">Intune App Automation</h1>
+
+<p align="center">
+<a href="../../releases"><img src="https://img.shields.io/github/v/release/mfatouaki/Intune-App-Automation?include_prereleases&label=release&color=orange" alt="Latest release"></a>
+<img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10 and 11">
+<img src="https://img.shields.io/badge/Microsoft%20Intune-Win32%20apps-0078D4" alt="Microsoft Intune Win32 apps">
+<img src="https://img.shields.io/badge/profiles-5%2C410-2ea44f" alt="5,410 ready profiles">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey" alt="License"></a>
+</p>
 
 <p align="center"><b>Pick an app once. Every new version lands in Intune by itself: downloaded, verified, packaged and assigned to the same groups.</b></p>
 
