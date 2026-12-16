@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "description": "Customer-approved enterprise applications. Restricts bundled profiles; administrators can explicitly configure their own applications.",
+  "winget": [
+    "Adobe.Acrobat.Reader.64-bit", "Google.Chrome", "Mozilla.Firefox", "Mozilla.Firefox.ESR", "Microsoft.Edge",
+    "Notepad++.Notepad++", "7zip.7zip", "Cisco.CiscoWebexMeetings", "Cisco.Webex", "Microsoft.Teams", "Microsoft.OneDrive",
+    "Microsoft.VisualStudioCode", "PuTTY.PuTTY", "Git.Git", "TrackerSoftware.PDF-XChangeEditor", "Microsoft.PowerShell",
+    "Python.Python.3.13", "Python.Python.3.14", "EclipseAdoptium.Temurin.8.JDK", "EclipseAdoptium.Temurin.11.JDK",
+    "EclipseAdoptium.Temurin.17.JDK", "EclipseAdoptium.Temurin.21.JDK", "EclipseAdoptium.Temurin.25.JDK",
+    "Zoom.Zoom", "Microsoft.PowerBI", "Microsoft.Azure.StorageExplorer", "Citrix.Workspace", "Devolutions.RemoteDesktopManager",
+    "Dell.CommandUpdate", "HP.ImageAssistant", "Microsoft.DotNet.DesktopRuntime.8", "Microsoft.DotNet.DesktopRuntime.10"
+  ],
+  "github": ["PowerShell/PowerShell", "notepad-plus-plus/notepad-plus-plus", "git-for-windows/git"],
+  "licensedSources": ["Cisco Secure Client / AnyConnect: use an entitled Cisco download or internal feed."]
+}

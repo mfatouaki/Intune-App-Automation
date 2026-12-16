@@ -1,0 +1,45 @@
+{
+    "id":  "wireshark",
+    "name":  "Wireshark",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "IT utilities",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "WiresharkFoundation.Wireshark",
+                      "installerTested":  false,
+                      "version":  "4.6.10",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/w/WiresharkFoundation/Wireshark/4.6.10/WiresharkFoundation.Wireshark.installer.yaml",
+                      "publisherUrl":  "https://wiresharkfoundation.org/",
+                      "installerType":  "wix",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.656847+00:00"
+                  },
+    "publisher":  "The Wireshark developer community, https://www.wireshark.org",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "WiresharkFoundation.Wireshark",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  ""
+               },
+    "allowedDownloadHosts":  [
+                                 "2.na.dl.wireshark.org"
+                             ],
+    "trustedPublishers":  [
+                              "Wireshark Foundation, Inc."
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallArguments":  "/qn /norestart"
+                     },
+    "detection":  {
+                      "type":  "msi",
+                      "productCode":  "auto"
+                  }
+}

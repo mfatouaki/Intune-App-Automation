@@ -1,0 +1,47 @@
+{
+    "id":  "notepad",
+    "name":  "Notepad++",
+    "publisher":  "Notepad++",
+    "description":  "Notepad++ x64, using the official publisher\u0027s GitHub releases.",
+    "enabled":  false,
+    "autoPublish":  false,
+    "context":  "system",
+    "source":  {
+                   "type":  "github",
+                   "url":  "https://github.com/notepad-plus-plus/notepad-plus-plus",
+                   "assetPattern":  "npp.*.Installer.x64.exe"
+               },
+    "allowedDownloadHosts":  [
+                                 "github.com",
+                                 "release-assets.githubusercontent.com",
+                                 "objects.githubusercontent.com"
+                             ],
+    "trustedPublishers":  [
+                              "NOTEPAD++"
+                          ],
+    "installation":  {
+                         "type":  "exe",
+                         "arguments":  "/S",
+                         "uninstallPath":  "%ProgramFiles%\\Notepad++\\uninstall.exe",
+                         "uninstallArguments":  "/S"
+                     },
+    "detection":  {
+                      "type":  "registry",
+                      "path":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Notepad++",
+                      "valueName":  "DisplayVersion"
+                  },
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "IT utilities",
+                      "status":  "configured",
+                      "reason":  "Official GitHub releases; complete packaging profile exercised with a real .intunewin.",
+                      "packageId":  "Notepad++.Notepad++",
+                      "installerTested":  false,
+                      "version":  "8.9.9.1",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/n/Notepad++/Notepad++/8.9.9.1/Notepad++.Notepad++.installer.yaml",
+                      "publisherUrl":  "https://notepad-plus-plus.org/"
+                  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "your-vendor-app",
+  "name": "Your Vendor App",
+  "publisher": "Your Vendor",
+  "enabled": false,
+  "autoPublish": false,
+  "context": "system",
+  "source": {
+    "type": "json",
+    "url": "https://vendor.example.com/releases.json",
+    "itemsPath": "installers",
+    "select": { "Architecture": "x64", "Scope": "machine", "Channel": "stable" },
+    "versionField": "Version",
+    "urlField": "URI",
+    "hashField": "SHA256"
+  },
+  "allowedDownloadHosts": ["vendor.example.com"],
+  "trustedPublishers": ["Your Vendor's Exact Certificate Publisher"],
+  "installation": { "type": "msi", "arguments": "/qn /norestart", "uninstallArguments": "/qn /norestart" },
+  "detection": { "type": "msi", "productCode": "auto" },
+  "intuneAppId": "",
+  "groups": []
+}

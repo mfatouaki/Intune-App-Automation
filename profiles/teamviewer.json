@@ -1,0 +1,48 @@
+{
+    "id":  "teamviewer",
+    "name":  "TeamViewer",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "VPN and remote access",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "TeamViewer.TeamViewer",
+                      "installerTested":  false,
+                      "version":  "15.83.7",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/t/TeamViewer/TeamViewer/15.83.7/TeamViewer.TeamViewer.installer.yaml",
+                      "publisherUrl":  "https://www.teamviewer.com/",
+                      "installerType":  "nullsoft",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.734542+00:00"
+                  },
+    "publisher":  "TeamViewer",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "TeamViewer.TeamViewer",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  ""
+               },
+    "allowedDownloadHosts":  [
+                                 "download.teamviewer.com"
+                             ],
+    "trustedPublishers":  [
+                              "TeamViewer Germany GmbH"
+                          ],
+    "installation":  {
+                         "type":  "exe",
+                         "arguments":  "/S",
+                         "uninstallMethod":  "registry",
+                         "uninstallArguments":  "/S"
+                     },
+    "detection":  {
+                      "type":  "registry",
+                      "path":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+                      "valueName":  "DisplayVersion",
+                      "displayNamePattern":  "^TeamViewer$"
+                  }
+}

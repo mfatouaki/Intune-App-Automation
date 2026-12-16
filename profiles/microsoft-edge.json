@@ -1,0 +1,44 @@
+{
+    "id":  "microsoft-edge",
+    "name":  "Microsoft Edge",
+    "publisher":  "Microsoft",
+    "enabled":  false,
+    "autoPublish":  false,
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "Microsoft.Edge",
+                   "versionDiscovery":  "microsoftIndex"
+               },
+    "allowedDownloadHosts":  [
+                                 "download.microsoft.com",
+                                 "msedge.sf.dl.delivery.mp.microsoft.com"
+                             ],
+    "trustedPublishers":  [
+                              "Microsoft Corporation"
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallPath":  "",
+                         "uninstallArguments":  ""
+                     },
+    "detection":  {
+                      "type":  "file",
+                      "productCode":  "",
+                      "path":  "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe",
+                      "valueName":  ""
+                  },
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Browsers and runtimes",
+                      "status":  "configured",
+                      "reason":  "Existing packaging configuration; current source will be resolved and verified on each run.",
+                      "packageId":  "Microsoft.Edge",
+                      "installerTested":  false,
+                      "metadataNote":  "Manifest not cached; retained existing configuration where available."
+                  }
+}

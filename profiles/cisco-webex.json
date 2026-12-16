@@ -1,0 +1,45 @@
+{
+    "id":  "cisco-webex",
+    "name":  "Cisco Webex",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Collaboration",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "Cisco.Webex",
+                      "installerTested":  false,
+                      "version":  "46.11.0.36194",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/c/Cisco/Webex/46.11.0.36194/Cisco.Webex.installer.yaml",
+                      "publisherUrl":  "",
+                      "installerType":  "wix",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.569055+00:00"
+                  },
+    "publisher":  "Cisco Systems, Inc",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "Cisco.Webex",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  ""
+               },
+    "allowedDownloadHosts":  [
+                                 "binaries.webex.com"
+                             ],
+    "trustedPublishers":  [
+                              "Cisco Systems, Inc."
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallArguments":  "/qn /norestart"
+                     },
+    "detection":  {
+                      "type":  "msi",
+                      "productCode":  "auto"
+                  }
+}

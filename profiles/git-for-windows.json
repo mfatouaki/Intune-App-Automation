@@ -1,0 +1,45 @@
+{
+    "id":  "git-for-windows",
+    "name":  "Git for Windows",
+    "publisher":  "Git for Windows",
+    "enabled":  false,
+    "autoPublish":  false,
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "Git.Git",
+                   "versionDiscovery":  "microsoftIndex"
+               },
+    "allowedDownloadHosts":  [
+                                 "github.com",
+                                 "release-assets.githubusercontent.com",
+                                 "objects.githubusercontent.com"
+                             ],
+    "trustedPublishers":  [
+                              "Johannes Schindelin"
+                          ],
+    "installation":  {
+                         "type":  "exe",
+                         "arguments":  "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS",
+                         "uninstallPath":  "%ProgramFiles%\\Git\\unins000.exe",
+                         "uninstallArguments":  "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+                     },
+    "detection":  {
+                      "type":  "registry",
+                      "productCode":  "",
+                      "path":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Git_is1",
+                      "valueName":  "DisplayVersion"
+                  },
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Development",
+                      "status":  "configured",
+                      "reason":  "Existing packaging configuration; current source will be resolved and verified on each run.",
+                      "packageId":  "Git.Git",
+                      "installerTested":  false,
+                      "metadataNote":  "Manifest not cached; retained existing configuration where available."
+                  }
+}

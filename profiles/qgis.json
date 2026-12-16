@@ -1,0 +1,45 @@
+{
+    "id":  "qgis",
+    "name":  "QGIS",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Engineering and design",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "OSGeo.QGIS",
+                      "installerTested":  false,
+                      "version":  "4.2.3",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/o/OSGeo/QGIS/4.2.3/OSGeo.QGIS.installer.yaml",
+                      "publisherUrl":  "https://www.osgeo.org/",
+                      "installerType":  "wix",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.757502+00:00"
+                  },
+    "publisher":  "QGIS.org",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "OSGeo.QGIS",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  ""
+               },
+    "allowedDownloadHosts":  [
+                                 "qgis.org"
+                             ],
+    "trustedPublishers":  [
+                              "OSGeo"
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallArguments":  "/qn /norestart"
+                     },
+    "detection":  {
+                      "type":  "msi",
+                      "productCode":  "auto"
+                  }
+}

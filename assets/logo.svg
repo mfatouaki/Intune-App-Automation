@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Intune App Automation">
+<polygon points="256,38 70,146 256,254" fill="#4AA4FF"/>
+<polygon points="256,38 442,146 256,254" fill="#287FEC"/>
+<polygon points="70,146 70,362 256,254" fill="#62BEFF"/>
+<polygon points="70,362 256,470 256,254" fill="#248FEB"/>
+<polygon points="442,146 442,362 256,254" fill="#378DEB"/>
+<polygon points="442,362 256,470 256,254" fill="#4CA9FF"/>
+<polygon points="256,146 163,200 256,254" fill="#2E86E9"/>
+<polygon points="256,146 349,200 256,254" fill="#59B5FF"/>
+<polygon points="163,200 163,308 256,254" fill="#429DF6"/>
+<polygon points="163,308 256,362 256,254" fill="#62BEFF"/>
+<polygon points="349,200 349,308 256,254" fill="#2B7CE1"/>
+<polygon points="349,308 256,362 256,254" fill="#398DF0"/>
+</svg>

@@ -1,0 +1,45 @@
+{
+    "id":  "github-desktop",
+    "name":  "GitHub Desktop",
+    "enabled":  false,
+    "autoPublish":  false,
+    "intuneAppId":  "",
+    "groups":  [
+
+               ],
+    "catalogue":  {
+                      "category":  "Development",
+                      "status":  "configured",
+                      "reason":  "Version source and packaging parameters included; signature and hash are enforced at download.",
+                      "packageId":  "GitHub.GitHubDesktop",
+                      "installerTested":  false,
+                      "version":  "3.7.1",
+                      "manifestUrl":  "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/g/GitHub/GitHubDesktop/3.7.1/GitHub.GitHubDesktop.installer.yaml",
+                      "publisherUrl":  "https://github.com/",
+                      "installerType":  "wix",
+                      "metadataCheckedAt":  "2026-12-04T13:11:47.671737+00:00"
+                  },
+    "publisher":  "GitHub, Inc.",
+    "context":  "system",
+    "source":  {
+                   "type":  "winget",
+                   "id":  "GitHub.GitHubDesktop",
+                   "versionDiscovery":  "microsoftIndex",
+                   "installerLocale":  ""
+               },
+    "allowedDownloadHosts":  [
+                                 "desktop.githubusercontent.com"
+                             ],
+    "trustedPublishers":  [
+                              "GitHub, Inc."
+                          ],
+    "installation":  {
+                         "type":  "msi",
+                         "arguments":  "/qn /norestart",
+                         "uninstallArguments":  "/qn /norestart"
+                     },
+    "detection":  {
+                      "type":  "msi",
+                      "productCode":  "auto"
+                  }
+}

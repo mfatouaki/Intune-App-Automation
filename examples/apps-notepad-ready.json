@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "connection": {
+    "tenantId": "REPLACE_WITH_TENANT_ID",
+    "clientId": "REPLACE_WITH_CLIENT_ID",
+    "authenticationMethod": "certificate",
+    "certificateThumbprint": "REPLACE_WITH_CERTIFICATE_THUMBPRINT"
+  },
+  "apps": [
+    {
+      "id": "notepad-plus-plus",
+      "name": "Notepad++",
+      "publisher": "Notepad++",
+      "description": "Notepad++ x64, using the official publisher's GitHub releases.",
+      "enabled": false,
+      "autoPublish": false,
+      "context": "system",
+      "source": {
+        "type": "github",
+        "url": "https://github.com/notepad-plus-plus/notepad-plus-plus",
+        "assetPattern": "npp.*.Installer.x64.exe"
+      },
+      "allowedDownloadHosts": [
+        "github.com",
+        "release-assets.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ],
+      "trustedPublishers": ["NOTEPAD++"],
+      "installation": {
+        "type": "exe",
+        "arguments": "/S",
+        "uninstallPath": "%ProgramFiles%\\Notepad++\\uninstall.exe",
+        "uninstallArguments": "/S"
+      },
+      "detection": {
+        "type": "registry",
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Notepad++",
+        "valueName": "DisplayVersion"
+      },
+      "intuneAppId": "",
+      "groups": []
+    }
+  ]
+}

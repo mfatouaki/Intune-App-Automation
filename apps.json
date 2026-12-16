@@ -1,0 +1,132 @@
+{
+    "schemaVersion":  1,
+    "connection":  {
+                       "tenantId":  "",
+                       "clientId":  "",
+                       "authenticationMethod":  "certificate",
+                       "certificateThumbprint":  "",
+                       "clientSecretExpiresAt":  ""
+                   },
+    "apps":  [
+                 {
+                     "name":  "Notepad++",
+                     "publisher":  "Notepad++",
+                     "context":  "system",
+                     "source":  {
+                                    "installerLocale":  "",
+                                    "versionDiscovery":  "microsoftIndex",
+                                    "id":  "Notepad++.Notepad++",
+                                    "type":  "winget"
+                                },
+                     "installation":  {
+                                          "uninstallArguments":  "/S",
+                                          "type":  "exe",
+                                          "uninstallPath":  "%ProgramFiles%\\Notepad++\\uninstall.exe",
+                                          "arguments":  "/S",
+                                          "argumentsMode":  "fixed",
+                                          "uninstallMethod":  "path",
+                                          "family":  ""
+                                      },
+                     "detection":  {
+                                       "valueName":  "DisplayVersion",
+                                       "path":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Notepad++",
+                                       "displayNamePattern":  "",
+                                       "type":  "registry",
+                                       "productCode":  ""
+                                   },
+                     "allowedDownloadHosts":  [
+                                                  "github.com",
+                                                  "release-assets.githubusercontent.com",
+                                                  "objects.githubusercontent.com"
+                                              ],
+                     "trustedPublishers":  [
+                                               "NOTEPAD++"
+                                           ],
+                     "catalogue":  {
+                                       "packageId":  "Notepad++.Notepad++",
+                                       "category":  "Existing profiles"
+                                   },
+                     "description":  "Notepad++ x64. Uses the uninstall registry DisplayVersion for version detection.",
+                     "uninstallPrevious":  false,
+                     "cleanup":  {
+                                     "enabled":  false
+                                 },
+                     "intuneRetention":  {
+                                             "enabled":  false
+                                         },
+                     "restartBehavior":  "basedOnReturnCode",
+                     "id":  "notepad-plus-plus",
+                     "enabled":  false,
+                     "autoPublish":  false,
+                     "groups":  [
+
+                                ],
+                     "intuneAppId":  ""
+                 },
+                 {
+                     "name":  "Mozilla Firefox",
+                     "publisher":  "Mozilla",
+                     "context":  "system",
+                     "source":  {
+                                    "installerLocale":  "",
+                                    "versionDiscovery":  "microsoftIndex",
+                                    "id":  "Mozilla.Firefox",
+                                    "type":  "winget"
+                                },
+                     "installation":  {
+                                          "uninstallArguments":  "/S",
+                                          "type":  "exe",
+                                          "uninstallPath":  "%ProgramFiles%\\Mozilla Firefox\\uninstall\\helper.exe",
+                                          "arguments":  "/S /PreventRebootRequired=true",
+                                          "argumentsMode":  "fixed",
+                                          "uninstallMethod":  "path",
+                                          "family":  ""
+                                      },
+                     "detection":  {
+                                       "valueName":  "",
+                                       "path":  "%ProgramFiles%\\Mozilla Firefox\\firefox.exe",
+                                       "displayNamePattern":  "",
+                                       "type":  "file",
+                                       "productCode":  ""
+                                   },
+                     "allowedDownloadHosts":  [
+                                                  "download.mozilla.org",
+                                                  "download-installer.cdn.mozilla.net",
+                                                  "archive.mozilla.org"
+                                              ],
+                     "trustedPublishers":  [
+                                               "Mozilla Corporation"
+                                           ],
+                     "catalogue":  {
+                                       "packageId":  "Mozilla.Firefox",
+                                       "category":  "Existing profiles"
+                                   },
+                     "description":  "Mozilla Firefox stable x64, all users. Existing enterprise policies are managed separately.",
+                     "uninstallPrevious":  false,
+                     "cleanup":  {
+                                     "enabled":  false
+                                 },
+                     "intuneRetention":  {
+                                             "enabled":  false
+                                         },
+                     "restartBehavior":  "basedOnReturnCode",
+                     "id":  "firefox",
+                     "enabled":  false,
+                     "autoPublish":  false,
+                     "groups":  [
+
+                                ],
+                     "intuneAppId":  ""
+                 }
+             ],
+    "reporting":  {
+                      "email":  {
+                                    "enabled":  false,
+                                    "sender":  "",
+                                    "to":  [
+
+                                           ],
+                                    "summaryDays":  7
+                                }
+                  }
+}

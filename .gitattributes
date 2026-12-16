@@ -1,0 +1,2 @@
+# Store every file byte-for-byte: runtime-files.json pins SHA-256 hashes, so line-ending conversion would break startup.
+* -text

@@ -1,0 +1,89 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Application update" Width="480" MinWidth="340" MinHeight="320"
+        MaxHeight="720" SizeToContent="Height" ResizeMode="NoResize" WindowStyle="None"
+        WindowStartupLocation="Manual" ShowInTaskbar="False"
+        Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="MinWidth" Value="112"/>
+      <Setter Property="MinHeight" Value="40"/>
+      <Setter Property="Padding" Value="18,8"/>
+      <Setter Property="Margin" Value="8,0,0,0"/>
+      <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="ContentTemplate">
+        <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Setter.Value>
+      </Setter>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="ButtonBorder" CornerRadius="6" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                                VerticalAlignment="Center" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonBorder" Property="Opacity" Value="0.86"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonBorder" Property="Opacity" Value="0.72"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ButtonBorder" Property="BorderThickness" Value="2"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource UiDisabled}"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiMuted}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Border BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="12" Padding="24">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="0,0,0,8">
+    <Grid Margin="0,0,0,16">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Organization" FontWeight="SemiBold" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+      <Button x:Name="Dismiss" Grid.Column="1" Content="&#x2715;" MinWidth="32" Width="32" MinHeight="32" Height="32" Padding="0" Margin="8,0,0,0" ToolTip="Snooze this installation" AutomationProperties.Name="Snooze this installation"/>
+    </Grid>
+    <Image x:Name="Logo" MaxWidth="370" Height="100" Margin="0,0,0,16" HorizontalAlignment="Left" Stretch="Uniform" Visibility="Collapsed"/>
+    <TextBlock x:Name="AppName" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock x:Name="AppVersion" Margin="0,4,0,0" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"/>
+    <StackPanel Margin="0,22,0,18">
+      <TextBlock x:Name="Heading" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Explanation" Margin="0,12,0,0" Foreground="{DynamicResource UiMuted}"
+                 TextWrapping="Wrap" LineHeight="21"/>
+    </StackPanel>
+    <Border x:Name="ProcessCard" CornerRadius="8" Padding="16" Margin="0,0,0,20"
+            Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1">
+      <StackPanel>
+        <TextBlock Text="Programs to close" FontWeight="SemiBold" Margin="0,0,0,10"/>
+        <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+          <ItemsControl x:Name="Processes">
+            <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="0,4" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+    <TextBlock x:Name="PolicyText" Foreground="{DynamicResource UiText}" TextWrapping="Wrap" Margin="0,0,0,10" LineHeight="20"/>
+    <TextBlock x:Name="Status" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Margin="0,0,0,14" LineHeight="20"/>
+    <TextBlock x:Name="Countdown" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+    <ProgressBar x:Name="Remaining" Height="4" Margin="0,0,0,16" BorderThickness="0" Background="{DynamicResource UiSurface}" Foreground="{DynamicResource UiAccent}" AutomationProperties.Name="Time remaining before the configured timeout action"/>
+    </StackPanel>
+    </ScrollViewer>
+    <UniformGrid x:Name="Actions" Grid.Row="1" Columns="2" Margin="-8,0,0,0">
+      <Button x:Name="Later" Content="Snooze Install" IsDefault="True" ToolTip="Postpone this attempt. Intune controls the next retry."/>
+      <Button x:Name="Continue" Content="Close All and Install" IsEnabled="True"
+              Background="{DynamicResource UiAccent}" Foreground="{DynamicResource UiAccentText}"
+              BorderBrush="{DynamicResource UiAccent}"/>
+    </UniformGrid>
+  </Grid>
+  </Border>
+</Window>
+
