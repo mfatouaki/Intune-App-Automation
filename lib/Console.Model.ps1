@@ -129,3 +129,11 @@ function Get-ConsoleReports([string]$State){
 }
 
 . (Join-Path $PSScriptRoot 'Catalogue.Store.ps1')
+function Add-ConsoleLocalTime($Rows){
+    # Display only: 'time' keeps its UTC ISO value for sorting, exports and email.
+    return ,@(@($Rows)|Where-Object {$_}|ForEach-Object {
+        $at=[DateTimeOffset]::MinValue
+        $text=if([DateTimeOffset]::TryParse([string]$_.time,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$at)){$at.ToLocalTime().ToString('yyyy-MM-dd HH:mm')}else{[string]$_.time}
+        $_|Add-Member -NotePropertyName timeLocal -NotePropertyValue $text -Force -PassThru
+    })
+}

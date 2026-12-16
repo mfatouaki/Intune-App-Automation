@@ -101,7 +101,7 @@ function Add-ConsoleWizardGroup {
     if(-not $id -and $chosen){$id=[string]$chosen.id;$name=[string]$chosen.displayName}
     if($id -notmatch '^[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$'){throw 'Enter a valid group GUID or choose a saved group.'}
     if(@($script:Wizard.groups|Where-Object id -EQ $id).Count){throw 'This group is already selected.'}
-    if(-not $name){$match=@($script:Console.groupDirectory|Where-Object id -EQ $id);if($match.Count){$name=[string]$match[0].displayName}else{$name='Manual group'}}
+    if(-not $name){$match=@($script:Console.groupDirectory|Where-Object id -EQ $id);if($match.Count){$name=[string]$match[0].displayName}}
     $script:Wizard.groups.Add([pscustomobject]@{id=$id;displayName=$name;intent=[string]$c.WIntentBox.SelectedItem;exclude=$false})
     $c.WGroupIdBox.Clear();$c.WGroupPicker.SelectedItem=$null;Update-ConsoleWizardState
 }

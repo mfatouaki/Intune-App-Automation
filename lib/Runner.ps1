@@ -226,7 +226,7 @@ function Invoke-SimpleUpdateCycle($Document,[ValidateSet('Check','Prepare','Publ
             if($Mode -in @('Prepare','Publish')){
                 $deferred=Get-AFUpdateDeferral $app
                 if($deferred){
-                    $results.Add([pscustomobject]@{app=$app.name;status='Deferred';intuneVersion=$baseline.version;sourceVersion='';detail=([string]$deferred['next_action']+' Retry after '+$deferred['next_attempt_at'])})
+                    $results.Add([pscustomobject]@{app=$app.name;status='Deferred';intuneVersion=$(if($baseline.newApplication){''}else{$baseline.version});sourceVersion='';detail=([string]$deferred['next_action']+' Retry after '+$deferred['next_attempt_at'])})
                     continue
                 }
             }
@@ -260,11 +260,11 @@ function Invoke-SimpleUpdateCycle($Document,[ValidateSet('Check','Prepare','Publ
                 if($followed.updated){$dependenciesUpdated+=[int]$followed.updated;$detail+=' Updated '+$followed.updated+' dependent applications.'}
             }
             if($Mode -in @('Prepare','Publish')){Clear-AFUpdateFailure $app.id}
-            $results.Add([pscustomobject]@{app=$app.name;status=$status;intuneVersion=$baseline.version;sourceVersion=$version;detail=$detail})
+            $results.Add([pscustomobject]@{app=$app.name;status=$status;intuneVersion=$(if($baseline.newApplication){''}else{$baseline.version});sourceVersion=$version;detail=$detail})
         }catch{
             $message=$_.Exception.Message
             $null=Set-AFUpdateFailure $app $message
-            $results.Add([pscustomobject]@{app=$app.name;status='Error';intuneVersion=$(if($baseline){$baseline.version}else{''});sourceVersion=$version;detail=$message})
+            $results.Add([pscustomobject]@{app=$app.name;status='Error';intuneVersion=$(if($baseline -and -not $baseline.newApplication){$baseline.version}else{''});sourceVersion=$version;detail=$message})
         }finally{
             if($results.Count -gt $resultCount){
                 $row=$results[$results.Count-1]

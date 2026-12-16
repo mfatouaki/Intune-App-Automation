@@ -151,6 +151,10 @@ $bitmap=[Windows.Media.Imaging.RenderTargetBitmap]::new([int]$window.ActualWidth
 $bitmap.Render($window);$encoder=[Windows.Media.Imaging.PngBitmapEncoder]::new();$encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
 $imagePath=Join-Path $data 'console.png';$stream=[IO.File]::Create($imagePath);try{$encoder.Save($stream)}finally{$stream.Dispose()}
 $window.Close();$script:Console.timer.Stop()
+$timed=Add-ConsoleLocalTime @([pscustomobject]@{time='2026-12-16T15:57:07Z'},[pscustomobject]@{time='not a date'})
+Check ($timed[0].timeLocal -ceq ([DateTimeOffset]'2026-12-16T15:57:07Z').ToLocalTime().ToString('yyyy-MM-dd HH:mm') -and $timed[0].time -ceq '2026-12-16T15:57:07Z' -and $timed[1].timeLocal -ceq 'not a date') 'Activity times show local time and keep the UTC value'
+$entry=[pscustomobject]@{groups=@([pscustomobject]@{id='33333333-4444-5555-6666-777777777777';displayName='Manual group';intent='required';exclude=$false})}
+Check ((Get-ConsoleGroupLabel $entry @([pscustomobject]@{id='33333333-4444-5555-6666-777777777777';displayName='Pilot devices'})) -ceq 'Pilot devices' -and (Get-ConsoleGroupLabel $entry @()) -ceq '1 group') 'Manual groups show their directory name, never the placeholder'
 Write-Output ('Checks: '+$checks+'. No internet request, real Graph authentication or installer execution.')
 Write-Output ('Screenshot: '+$imagePath)
 Write-Output ('Fixture state: '+$data)

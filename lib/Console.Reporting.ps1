@@ -17,7 +17,7 @@ function Update-ConsoleReporting {
     $last=if($summary.lastSuccessfulRun){(Get-UpdateReportUtc $summary.lastSuccessfulRun).ToString('yyyy-MM-dd HH:mm')+' UTC'}else{'Not recorded'}
     $c.ReportHealthText.Text='Last successful update run: '+$last+' | Source issues: '+$summary.sourceIssues+' | Profiles to review: '+$summary.profileIssues+' | Dependency links updated: '+$summary.dependenciesUpdated
     $c.ReportRecurringText.Text=if($summary.recurring.Count){(@($summary.recurring|Select-Object -First 5|ForEach-Object {$_.app+': '+$_.occurrences+' runs - '+$_.action}) -join "`r`n")}else{'No recurring issues in the selected period.'}
-    $c.ReportingGrid.ItemsSource=@($summary.rows)
+    $c.ReportingGrid.ItemsSource=Add-ConsoleLocalTime $summary.rows
     $c.ReportEmptyText.Visibility=if($summary.rows.Count){'Collapsed'}else{'Visible'}
     $email=@(Get-UpdateEmailHistory $script:Console.state|Select-Object -First 1)
     $enabled=(Get-UpdateEmailSettings $script:Console.document).enabled

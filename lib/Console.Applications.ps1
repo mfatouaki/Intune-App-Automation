@@ -42,9 +42,9 @@ function Get-ConsoleGroupLabel($Entry,$Directory) {
     $groups=@(Get-ConsoleIncludedGroups $Entry)
     if(-not $groups.Count){return 'No groups'}
     if($groups.Count -gt 1){return ([string]$groups.Count+' groups')}
-    $name=[string](Get-AppForgeProperty $groups[0] 'displayName' '')
-    if(-not $name){$match=@($Directory|Where-Object id -EQ $groups[0].id);if($match.Count){$name=[string]$match[0].displayName}}
-    if($name){return $name}
+    # A loaded directory name is current; a stored name may be stale or the old "Manual group" placeholder.
+    $match=@($Directory|Where-Object id -EQ $groups[0].id);$name=if($match.Count){[string]$match[0].displayName}else{[string](Get-AppForgeProperty $groups[0] 'displayName' '')}
+    if($name -and $name -ne 'Manual group'){return $name}
     return '1 group'
 }
 function Get-ConsoleApplicationIcon($Entry) {

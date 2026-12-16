@@ -52,7 +52,7 @@ function Update-ConsoleActionState {
     Update-ConsoleAppDetails
 }
 function Update-ConsoleResults {
-    $script:Console.controls.ResultsGrid.ItemsSource=Get-ConsoleReports $script:Console.state
+    $script:Console.controls.ResultsGrid.ItemsSource=Add-ConsoleLocalTime (Get-ConsoleReports $script:Console.state)
     if($script:Console.reportingReady){Update-ConsoleReporting}
 }
 function Set-ConsoleBusy([bool]$Busy){
