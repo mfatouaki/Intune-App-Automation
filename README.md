@@ -53,10 +53,13 @@ No device agent, no server, no installation: one folder on an admin workstation.
 
 ## Download
 
-Download the latest ZIP from [Releases](../../releases), check it against the published `.sha256` file, extract it to a short folder such as `C:\IntuneUpdates` and run `IntuneAppAutomation.exe`.
+Two downloads are available on [Releases](../../releases), each with a `.sha256` file:
+
+- **`IntuneAppAutomation-<version>.exe`**: one file. Double-click it; it unpacks itself to `%LOCALAPPDATA%\IntuneAppAutomation\app` and keeps your `apps.json` and `state` there across updates.
+- **`Intune-App-Automation-<version>.zip`**: extract it to a short folder such as `C:\IntuneUpdates` and run `IntuneAppAutomation.exe`. Use this if SmartScreen blocks the single file or if you want to see every file.
 
 ```powershell
-Get-FileHash .\Intune-App-Automation-1.0.0-beta.1.zip -Algorithm SHA256
+Get-FileHash .\IntuneAppAutomation-1.0.0-beta.1.exe -Algorithm SHA256
 ```
 
 Requirements: Windows 10/11, Windows PowerShell 5.1, .NET Framework 4.8.
