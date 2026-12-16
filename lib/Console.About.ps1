@@ -1,6 +1,6 @@
 ﻿# About page: local read-only facts. Links open only when the user clicks them; nothing is checked online.
 $script:AboutProjectUrl='https://github.com/mfatouaki/Intune-App-Automation'
-$script:AboutDocsUrl='https://mehdifatouaki.com/posts/intune-app-automation-guide/'
+$script:AboutDocsUrl='https://mehdifatouaki.com/projects/intune-app-automation/'
 function Get-ConsoleAboutVersion {
     if(-not (Get-Variable IntuneAppAutomationVersion -Scope Script -ValueOnly -ErrorAction SilentlyContinue)){. (Join-Path $script:Console.root 'lib\Delivery.ps1')}
     return [string]$script:IntuneAppAutomationVersion
@@ -48,11 +48,15 @@ function Get-ConsoleAboutReport {
     return (@('Intune App Automation '+$facts.Version,'PowerShell: '+$facts.PowerShell,'Windows: '+$facts.Windows,'Microsoft Graph module: '+$facts.Graph,'Microsoft packaging tool: '+$facts.Packager,'User notifications: '+$facts.Notifications) -join "`r`n")
 }
 function Open-ConsoleAboutLink([string]$Path) {
-    # Explorer hands the fixed HTTPS URL to the default browser; direct ShellExecute fails on some Windows builds.
     Open-ConsoleAboutUrl ($script:AboutProjectUrl+$Path)
 }
 function Open-ConsoleAboutUrl([string]$Url) {
-    Start-Process explorer.exe -ArgumentList (Get-ConsoleWindowsArgument $Url)|Out-Null
+    # Fixed HTTPS URLs only. When Windows has no working browser for web links, copy the link instead of failing silently.
+    try{$info=[Diagnostics.ProcessStartInfo]::new($Url);$info.UseShellExecute=$true;[Diagnostics.Process]::Start($info)|Out-Null}
+    catch [ComponentModel.Win32Exception]{
+        [Windows.Clipboard]::SetText($Url)
+        throw ('Windows could not open your browser, so the link was copied to the clipboard:'+[Environment]::NewLine+$Url+[Environment]::NewLine+[Environment]::NewLine+'To fix it, choose your browser for HTTPS in Settings > Apps > Default apps.')
+    }
 }
 function Open-ConsoleAboutDocument([string]$Name,[string]$Fallback) {
     $path=Join-Path $script:Console.root $Name

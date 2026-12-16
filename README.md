@@ -89,7 +89,7 @@ Test in a pilot group first: see the [test checklist](docs/TEST-CHECKLIST.md).
 
 ## Documentation
 
-- [User guide with screenshots](https://mehdifatouaki.com/posts/intune-app-automation-guide/): the full workflow, step by step
+- [User guide with screenshots](https://mehdifatouaki.com/projects/intune-app-automation/): the full workflow, step by step
 - [Interface guide](docs/INTERFACE.md): adding apps, management modes, connection status and appearance
 - [Profile guide](docs/PROFILE-GUIDE.md): add or customise applications, internal and licensed software
 - [Advanced settings](docs/ADVANCED-SETTINGS.md): architecture, detection, commands, retention
