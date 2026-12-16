@@ -50,10 +50,24 @@ function Get-ConsoleAboutReport {
 function Open-ConsoleAboutLink([string]$Path) {
     Open-ConsoleAboutUrl ($script:AboutProjectUrl+$Path)
 }
+function Get-ConsoleInstalledBrowser {
+    # Browsers registered with Windows, current user first. Internet Explorer is skipped.
+    foreach($hive in 'HKCU:','HKLM:'){
+        foreach($key in @(Get-ChildItem -LiteralPath ($hive+'\SOFTWARE\Clients\StartMenuInternet') -ErrorAction SilentlyContinue)){
+            if($key.PSChildName -eq 'IEXPLORE.EXE'){continue}
+            $command=[string](Get-ItemProperty -LiteralPath (Join-Path $key.PSPath 'shell\open\command') -ErrorAction SilentlyContinue).'(default)'
+            $exe=$(if($command -match '^"([^"]+)"'){$Matches[1]}else{($command -split ' ')[0]})
+            if($exe -and $exe.EndsWith('.exe',[StringComparison]::OrdinalIgnoreCase) -and [IO.File]::Exists($exe)){return $exe}
+        }
+    }
+}
 function Open-ConsoleAboutUrl([string]$Url) {
     # Fixed HTTPS URLs only. When Windows has no working browser for web links, copy the link instead of failing silently.
     try{$info=[Diagnostics.ProcessStartInfo]::new($Url);$info.UseShellExecute=$true;[Diagnostics.Process]::Start($info)|Out-Null}
     catch [ComponentModel.Win32Exception]{
+        # The default browser setting can point to a browser that was removed; try another installed browser first.
+        $browser=Get-ConsoleInstalledBrowser
+        if($browser){Start-Process -FilePath $browser -ArgumentList (Get-ConsoleWindowsArgument $Url)|Out-Null;return}
         [Windows.Clipboard]::SetText($Url)
         throw ('Windows could not open your browser, so the link was copied to the clipboard:'+[Environment]::NewLine+$Url+[Environment]::NewLine+[Environment]::NewLine+'To fix it, choose your browser for HTTPS in Settings > Apps > Default apps.')
     }
