@@ -1,6 +1,6 @@
 ﻿# About page: local read-only facts. Links open only when the user clicks them; nothing is checked online.
 $script:AboutProjectUrl='https://github.com/mfatouaki/Intune-App-Automation'
-$script:AboutDocsUrl='https://mehdifatouaki.com/projects/intune-app-automation/'
+$script:AboutDocsUrl='https://mehdifatouaki.com/apps/intune-app-automation/'
 function Get-ConsoleAboutVersion {
     if(-not (Get-Variable IntuneAppAutomationVersion -Scope Script -ValueOnly -ErrorAction SilentlyContinue)){. (Join-Path $script:Console.root 'lib\Delivery.ps1')}
     return [string]$script:IntuneAppAutomationVersion

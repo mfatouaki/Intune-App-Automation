@@ -88,7 +88,7 @@ Intune receives the original installer return code and the administrator-selecte
 
 ## Build and validate
 
-The notification component (version 1.2.0) is supplied **as source only**; no compiled helper is included. Build and sign it on your own Windows build machine:
+The notification component (version 1.2.0) is included in the release as `engine\tools\UserPrompt\IntuneAppAutomation.UserPrompt.exe`, with its source in `client\UserPrompt`. To rebuild it, or to sign it with your own code-signing certificate:
 
 ```powershell
 .\client\UserPrompt\Build-UserPrompt.ps1
