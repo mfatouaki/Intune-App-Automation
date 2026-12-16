@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- License changed to MIT: free to use, change and share, including at work.
+- Release ZIP and EXE are now built by a public GitHub Actions workflow, ready for SignPath code signing ([policy](docs/CODE-SIGNING.md)).
+- Activity and Reporting show times in your local time.
+- A first publication no longer shows `0.0.0` as the previous version; email reports show `New`.
+- Groups added by ID show their real name once the group list is loaded, instead of `Manual group`.
+- Removed an unused old copy of the catalogue from `profiles`.
+
 ## 1.0.0-beta.1 (public preview)
 
 Preview build for testing. Behaviour and settings may still change before 1.0.0.
@@ -16,5 +25,5 @@ Preview build for testing. Behaviour and settings may still change before 1.0.0.
 - Optional retention of local packages and Intune versions (off by default).
 - Reporting with 7/30-day history, HTML/CSV export and optional Microsoft 365 email (off by default).
 - Unattended runs through Task Scheduler, with certificate or secret authentication and an optional Teams report.
-- Optional user notification component (Close All and Install / Snooze), supplied as source and off by default.
+- Optional user notification component (Close All and Install / Snooze), included and off by default.
 - Windows, light and dark appearance, and an About page with environment details for support.

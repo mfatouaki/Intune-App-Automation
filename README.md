@@ -7,7 +7,7 @@
 <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10 and 11">
 <img src="https://img.shields.io/badge/Microsoft%20Intune-Win32%20apps-0078D4" alt="Microsoft Intune Win32 apps">
 <img src="https://img.shields.io/badge/profiles-5%2C410-2ea44f" alt="5,410 ready profiles">
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey" alt="License"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
 </p>
 
 <p align="center"><b>Pick an app once. Every new version lands in Intune by itself: downloaded, verified, packaged and assigned to the same groups.</b></p>
@@ -92,7 +92,7 @@ Automatic publication, cleanup of old versions, user prompts and email are all *
 - [User guide with screenshots](https://mehdifatouaki.com/apps/intune-app-automation/)
 - [Interface](docs/INTERFACE.md) · [Profiles](docs/PROFILE-GUIDE.md) · [Advanced settings](docs/ADVANCED-SETTINGS.md) · [Packaging and version safety](docs/PACKAGING-SAFETY.md)
 - [Reporting and email](docs/REPORTING.md) · [User prompt](docs/USER-EXPERIENCE.md) · [Catalogue](docs/CATALOGUE-WORKFLOW.md) · [JSON/API imports](docs/API-IMPORT.md)
-- [Test checklist](docs/TEST-CHECKLIST.md) · [Changelog](CHANGELOG.md)
+- [Test checklist](docs/TEST-CHECKLIST.md) · [Changelog](CHANGELOG.md) · [Code signing and privacy policy](docs/CODE-SIGNING.md)
 
 ## Feedback
 
@@ -100,6 +100,6 @@ This is a preview and your feedback shapes 1.0. Open an [issue](../../issues) wi
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE): free for non-commercial use. Commercial use or resale requires written permission from the author. Bundled third-party components keep their own licences ([notices](THIRD-PARTY-NOTICES.md)).
+[MIT](LICENSE): free to use, change and share, including at work. Bundled third-party components keep their own licences ([notices](THIRD-PARTY-NOTICES.md)).
 
 Built by [Mehdi Fatouaki](https://mehdifatouaki.com), Modern Workplace and Intune engineer.

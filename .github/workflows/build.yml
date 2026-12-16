@@ -1,0 +1,51 @@
+name: Build release
+
+# Builds the release ZIP and single EXE from this repository, so every published
+# binary can be traced to public source. Signing runs only once SignPath is set up.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build, for example 1.0.0-beta.2'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ZIP and EXE
+        shell: powershell
+        run: |
+          $version = if ('${{ github.event_name }}' -eq 'push') { '${{ github.ref_name }}'.TrimStart('v') } else { '${{ inputs.version }}' }
+          .\launcher\Build-Release.ps1 -Version $version -OutputDirectory dist
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Test the EXE
+        shell: powershell
+        run: .\tests\Test-SingleExe.ps1 -ExecutablePath "dist\IntuneAppAutomation-$env:VERSION.exe"
+
+      - name: Upload unsigned files
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ env.VERSION }}
+          path: dist/
+
+      - name: Sign the EXE with SignPath
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: intune-app-automation
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
