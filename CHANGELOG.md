@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-beta.1 — public preview
+## 1.0.0-beta.1 (public preview)
 
 Preview build for testing. Behaviour and settings may still change before 1.0.0.
 

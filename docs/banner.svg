@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Intune App Automation — Discover. Package. Publish.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Intune App Automation: Discover. Package. Publish.">
  <defs>
   <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
    <stop offset="0" stop-color="#141516"/>
@@ -28,6 +28,6 @@
  <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
   <text x="270" y="135" fill="#FFFFFF" font-size="56" font-weight="700">Intune App Automation</text>
   <text x="272" y="185" fill="#93B9FF" font-size="26" font-weight="500">Discover. Package. Publish.</text>
-  <text x="272" y="225" fill="#9AA8BD" font-size="20">Third-party app updates for Microsoft Intune — 5,139 ready profiles</text>
+  <text x="272" y="225" fill="#9AA8BD" font-size="20">Third-party app updates for Microsoft Intune, 5,410 ready profiles</text>
  </g>
 </svg>

@@ -57,7 +57,7 @@ For unattended updates, save credentials and local trust activation under the ta
 
 Record the app/version, operation, result and relevant Activity message for each failure. Avoid sharing secret values or access tokens.
 
-## 8. Optional user dialogs — after manual build and signing
+## 8. Optional user dialogs
 
 The notification component is supplied as source. Build and sign it as described in [User dialogs](USER-EXPERIENCE.md), and test it on a test machine before enabling it.
 
