@@ -28,7 +28,7 @@ $c.TenantBox.Text=$tenant;$c.ClientBox.Text=$client;$c.AuthenticationBox.Selecte
 $c.ExpiryBox.Text='2027-02-06';$c.SecretBox.Password='INERT-FORM-TEST-SECRET'
 Check ((Read-UpdateConfiguration $config).connection.tenantId -cne $tenant) 'Reproduced: disk configuration still differs from the visible form'
 $c.ConnectionButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
-Check ($script:launches.Count -eq 1 -and $script:launches[0].mode -ceq 'Connection') 'Verify button starts the connection operation without a separate Save click'
+Check ($script:launches.Count -eq 1 -and $script:launches[0].mode -ceq 'Groups') 'Connect button saves, verifies and loads groups without a separate Save click'
 Check ($script:launches[0].connection.tenantId -ceq $tenant -and $script:launches[0].connection.clientId -ceq $client) 'Worker receives the entered tenant and client IDs'
 Check ($script:launches[0].connection.authenticationMethod -ceq 'secret' -and $script:launches[0].secretAvailable) 'Selected secret authentication and protected credential are saved before launching'
 Check ($c.SecretBox.SecurePassword.Length -eq 0 -and (Get-Content $config -Raw) -notmatch 'INERT-FORM-TEST-SECRET') 'Secret is cleared from the form and absent from JSON'

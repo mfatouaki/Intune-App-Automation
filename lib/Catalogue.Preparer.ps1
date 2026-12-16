@@ -37,7 +37,8 @@ function Get-CatalogueMinimumOS($Installer) {
 function New-CataloguePreparedProfile($Record,[string]$SignaturePolicy='wingetSigned') {
     $manifest=Get-AppForgeProperty $Record 'manifest' $Record
     $id=[string](Get-AppForgeProperty $manifest 'PackageIdentifier' (Get-AppForgeProperty $Record 'packageId' ''))
-    if($id -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)+$'){throw 'A valid WinGet package identifier is required.'}
+    # Same identifier rule as the runtime WinGet index lookup: '+' is valid (Notepad++, VCRedist.2015+).
+    if($id -notmatch '^[A-Za-z0-9][A-Za-z0-9+_-]*(?:\.[A-Za-z0-9][A-Za-z0-9+_-]*)+$' -or $id.Length -gt 120){throw 'A valid WinGet package identifier is required.'}
     $excluded=Get-CatalogueEnterpriseExclusion $id $manifest
     if($excluded){throw $excluded}
     $version=[string](Get-AppForgeProperty $manifest 'PackageVersion' (Get-AppForgeProperty $Record 'version' ''))

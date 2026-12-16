@@ -7,8 +7,8 @@ function Get-ConsoleConnectionPresentation([string]$State) {
     switch($State){
         'Verified' {return @{text='Connected to Intune';brush='UiAccent';path='M8,13 L13,8 M6,11 L3,14 A4,4 0 0 0 9,20 L12,17 M11,6 L14,3 A4,4 0 0 1 20,9 L17,12';tip='Intune read access verified in this session.'}}
         'Checking' {return @{text='Checking Intune...';brush='UiAccent';path='M10,1 A9,9 0 1 1 1,10 M1,10 L1,3 M1,10 L8,10';tip='Waiting for the Intune read result.'}}
-        'Failed' {return @{text='Intune access failed';brush='UiWarning';path='M11,1 L21,20 L1,20 Z M11,7 V13 M11,16 V17';tip='The last connection read failed. See Activity for details.'}}
-        default {return @{text='Intune not verified';brush='UiMuted';path='M5,11 L2,14 A4,4 0 0 0 8,20 L11,17 M11,5 L14,2 A4,4 0 0 1 20,8 L17,11 M2,2 L21,21';tip='Verify connection before relying on Intune access.'}}
+        'Failed' {return @{text='Connection failed. Fix it';brush='UiWarning';path='M11,1 L21,20 L1,20 Z M11,7 V13 M11,16 V17';tip='The last connection read failed. See Activity for details.'}}
+        default {return @{text='Not connected. Connect';brush='UiMuted';path='M5,11 L2,14 A4,4 0 0 0 8,20 L11,17 M11,5 L14,2 A4,4 0 0 1 20,8 L17,11 M2,2 L21,21';tip='Open Connection and click Connect.'}}
     }
 }
 function Update-ConsoleConnectionBadge {

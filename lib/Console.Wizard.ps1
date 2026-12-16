@@ -1,5 +1,5 @@
 ﻿# Application drafts are isolated until the final Save. Catalogue browsing is local
-# metadata work; Graph reads only start after the user clicks Verify/Read groups.
+# metadata work; Graph reads start after Verify, Refresh list, or on the groups step of a verified connection.
 function Invoke-ConsoleWizardAction([scriptblock]$Action) {
     try{$script:Wizard.controls.WErrorText.Text='';& $Action}catch{if($script:Wizard){$script:Wizard.controls.WErrorText.Text=$_.Exception.Message}}
 }
@@ -31,9 +31,18 @@ function Update-ConsoleWizardCatalogueView {
         $w.controls.WApplicationList.ItemsSource=$rows
         if($selectedId){$w.controls.WApplicationList.SelectedItem=@($rows|Where-Object {$_.entry.id -ceq $selectedId})|Select-Object -First 1}
     }finally{$w.renderingList=$false}
-    $w.controls.WCatalogueCount.Text=([string]$rows.Count+' applications shown. Select one to review its settings.')
+    $w.controls.WCatalogueCount.Text=$(if($query){[string]$rows.Count+' apps match your search.'}else{[string]$rows.Count+' apps. Popular apps first. Type a name to search.'})
     $w.controls.WLoadingText.Visibility=$(if($w.operation -or -not $rows.Count){'Visible'}else{'Collapsed'})
     if(-not $w.operation){$w.controls.WLoadingText.Text='No applications match your search.'}
+}
+function Get-ConsoleWizardPopularFirst($Rows) {
+    # Well-known apps first, in this order; the rest keep their catalogue order.
+    $popular=@('Google Chrome Enterprise','Microsoft Edge','Mozilla Firefox','7-Zip','Adobe Acrobat Reader','Zoom Workplace','Cisco Webex','Webex','Visual Studio Code','Notepad++','Git for Windows','KeePassXC','Microsoft PowerBI Desktop','Microsoft Azure CLI','Microsoft Azure Storage Explorer','Node.js','PuTTY','Wireshark','LibreOffice','TeamViewer','paint.net','ShareX','Everything','PDF24 Creator','Foxit PDF Reader','Bitwarden','1Password','Audacity','GIMP','draw.io','Sublime Text','Obsidian','Notion','Signal','Microsoft .NET Runtime 8.0','Microsoft .NET Runtime 9.0')
+    $rank=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::OrdinalIgnoreCase)
+    for($i=0;$i -lt $popular.Count;$i++){$rank[$popular[$i]]=$i}
+    $top=[object[]]::new($popular.Count);$rest=[Collections.Generic.List[object]]::new()
+    foreach($row in @($Rows)){$at=-1;if($rank.TryGetValue([string]$row.name,[ref]$at) -and $null -eq $top[$at]){$top[$at]=$row}else{$rest.Add($row)}}
+    return ,@(@($top|Where-Object {$null -ne $_})+@($rest))
 }
 function Start-ConsoleWizardCatalogue {
     if($script:Wizard.operation){return}
@@ -54,8 +63,10 @@ function Complete-ConsoleWizardCatalogue {
         $script:CatalogueLayerCache=$result.layerCache;$script:CatalogueValidationCache=$result.validationCache
         $script:Wizard.rows=@(foreach($row in $result.rows){
             $initials=([string]$row.name -replace '[^A-Za-z0-9]','').ToUpperInvariant();if($initials.Length -gt 2){$initials=$initials.Substring(0,2)}
-            $row|Add-Member initials $initials -Force;$row|Add-Member publisher ([string](Get-AppForgeProperty $row.entry 'publisher' '')) -Force;$row
+            $row|Add-Member initials $initials -Force;$row|Add-Member publisher ([string](Get-AppForgeProperty $row.entry 'publisher' '')) -Force
+            $row|Add-Member badge $(if($row.status -eq 'Complete'){''}else{'Needs settings'}) -Force;$row
         })
+        $script:Wizard.rows=Get-ConsoleWizardPopularFirst $script:Wizard.rows
     }catch{$script:Wizard.controls.WErrorText.Text='Catalogue could not be loaded: '+$_.Exception.Message}
     finally{$job.pipeline.Dispose();$job.runspace.Dispose();$script:Wizard.operation=$null;Update-ConsoleWizardCatalogueView;Update-ConsoleWizardState}
 }
@@ -70,7 +81,7 @@ function Select-ConsoleWizardEntry($Entry,[switch]$KeepGroups) {
     $c=$w.controls;$c.WSelectedName.Text=[string]$w.entry.name;$c.WSelectedPublisher.Text=[string](Get-AppForgeProperty $w.entry 'publisher' '')
     $c.WSelectedSource.Text=Get-CatalogueSourceLabel (Get-AppForgeProperty (Get-AppForgeProperty $w.entry 'source' $null) 'type' '')
     $c.WSelectedContext.Text=([string](Get-AppForgeProperty $w.entry 'context' 'system')).ToUpperInvariant()
-    $c.WSelectedPackaging.Text=$(if($missing.Count){'Needs settings'}else{'Preconfigured'})
+    $c.WSelectedPackaging.Text=$(if($missing.Count){'Needs settings'}else{'Ready'})
     $c.WMissingText.Text=$(if($missing.Count){$missing -join "`n"}else{'Configuration complete.'})
     $c.WMissingText.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,$(if($missing.Count){'UiWarning'}else{'UiMuted'}))
     if(@($script:Console.document.apps|Where-Object id -CEQ $w.entry.id).Count){$c.WErrorText.Text='This application is already configured. Use Configure from its row menu.'}else{$c.WErrorText.Text=''}
@@ -99,11 +110,12 @@ function Add-ConsoleWizardGroup {
     $c=$script:Wizard.controls;$chosen=$c.WGroupPicker.SelectedItem
     $id=$c.WGroupIdBox.Text.Trim();$name=''
     if(-not $id -and $chosen){$id=[string]$chosen.id;$name=[string]$chosen.displayName}
-    if($id -notmatch '^[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$'){throw 'Enter a valid group GUID or choose a saved group.'}
+    if(-not $id){throw 'Choose a group from the list, or add one by ID.'}
+    if($id -notmatch '^[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$'){throw 'This group ID is not valid. Copy the object ID from Entra.'}
     if(@($script:Wizard.groups|Where-Object id -EQ $id).Count){throw 'This group is already selected.'}
     if(-not $name){$match=@($script:Console.groupDirectory|Where-Object id -EQ $id);if($match.Count){$name=[string]$match[0].displayName}}
-    $script:Wizard.groups.Add([pscustomobject]@{id=$id;displayName=$name;intent=[string]$c.WIntentBox.SelectedItem;exclude=$false})
-    $c.WGroupIdBox.Clear();$c.WGroupPicker.SelectedItem=$null;Update-ConsoleWizardState
+    $script:Wizard.groups.Add([pscustomobject]@{id=$id;displayName=$name;intent=$(if($c.WIntentBox.SelectedValue){[string]$c.WIntentBox.SelectedValue}else{'required'});exclude=$false})
+    $c.WGroupIdBox.Clear();$c.WGroupPicker.SelectedItem=$null;$c.WGroupPicker.Text='';Update-ConsoleWizardState
 }
 function Read-ConsoleWizardGroups {
     $script:Wizard.controls.WGroupsGrid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Cell,$true)|Out-Null
@@ -121,7 +133,7 @@ function Update-ConsoleWizardSummary {
     $c.WSummaryName.Text=[string]$w.entry.name
     $groups=@($w.groups|Where-Object {-not $_.exclude})
     $labels=@($groups|ForEach-Object {if($_.displayName){$_.displayName}else{$_.id}})
-    $c.WSummaryDetails.Text=('Source: '+$c.WSelectedSource.Text+"`nInstallation context: "+$c.WSelectedContext.Text+"`nPackaging: "+$c.WSelectedPackaging.Text+"`nGroups: "+$(if($labels.Count){$labels -join ', '}else{'No groups'}))
+    $c.WSummaryDetails.Text=('Source: '+$c.WSelectedSource.Text+"`nInstallation context: "+$c.WSelectedContext.Text+"`nSettings: "+$c.WSelectedPackaging.Text+"`nGroups: "+$(if($labels.Count){$labels -join ', '}else{'No groups'}))
     $c.WManagementHint.Text=$(switch($mode){'Automatic'{'Discover, package and publish newer versions to your included groups when you click Publish to Intune or your scheduled task runs.'};'Paused'{'The application stays configured. Update checks and publication are disabled.'};default{'Discover available versions. Updates are not published automatically.'}})
     $valid=$true
     if($w.missing.Count -and $mode -ne 'Paused'){$c.WManagementHint.Text='This application needs settings. Save it as Paused, then complete its advanced settings.';$valid=$false}
@@ -153,6 +165,15 @@ function Move-ConsoleWizardNext {
     if($w.step -eq 2 -and -not $w.entry){throw 'Choose an application or create a custom app.'}
     if($w.step -eq 3){$null=Read-ConsoleWizardGroups}
     $w.step++;Update-ConsoleWizardState
+    # Fill the group list on arrival so nobody has to copy a group ID.
+    if($w.step -eq 3 -and -not @($script:Console.groupDirectory).Count -and (Test-ConsoleVerifiedConnection)){
+        try{Start-ConsoleAuthenticatedOperation Groups;$w.controls.WGroupListText.Text='Loading your groups from Intune...'}catch{$w.controls.WGroupListText.Text='Groups could not be read: '+$_.Exception.Message}
+    }
+}
+function Update-ConsoleWizardGroupList {
+    if(-not $script:Wizard){return}
+    $c=$script:Wizard.controls;$groups=@($script:Console.groupDirectory|Sort-Object displayName);$c.WGroupPicker.ItemsSource=$groups
+    $c.WGroupListText.Text=if($groups.Count){[string]$groups.Count+' groups from Intune. Type a few letters to find one.'}elseif(Test-ConsoleVerifiedConnection){'No groups loaded yet. Click Refresh list.'}else{'Connect to Intune in step 1 to choose groups from a list.'}
 }
 function Close-ConsoleAddWizard([switch]$Saved) {
     if(-not $script:Wizard){return}
@@ -170,7 +191,7 @@ function Open-ConsoleAddWizard {
     if($script:Wizard){return}
     $view=Read-ConsoleView (Join-Path $script:Console.root 'console\Wizard.xaml')
     $view.view.Resources.MergedDictionaries.Add($script:Console.window.Resources)
-    $script:Wizard=@{view=$view.view;controls=$view.controls;step=$(if(Test-ConsoleVerifiedConnection){2}else{1});entry=$null;groups=[Collections.ObjectModel.ObservableCollection[object]]::new();rows=@();missing=@();operation=$null;renderingList=$false}
+    $script:Wizard=@{view=$view.view;controls=$view.controls;step=$(if((Test-ConsoleVerifiedConnection) -or ((Get-AppForgeProperty $script:Console.document.connection 'tenantId' '') -and (Get-AppForgeProperty $script:Console.document.connection 'clientId' ''))){2}else{1});entry=$null;groups=[Collections.ObjectModel.ObservableCollection[object]]::new();rows=@();missing=@();operation=$null;renderingList=$false}
     $w=$script:Wizard;$c=$w.controls;$main=$script:Console.controls
     $main.HomeSurface.Visibility='Collapsed';$main.HomeScrollViewer.Visibility='Collapsed';$main.WizardHost.Content=$w.view;$main.WizardHost.Visibility='Visible';$main.Tabs.SelectedIndex=0
     foreach($pair in @(@('WTenantBox','TenantBox'),@('WClientBox','ClientBox'),@('WThumbprintBox','ThumbprintBox'),@('WExpiryBox','ExpiryBox'))){$c[$pair[0]].Text=$main[$pair[1]].Text}
@@ -193,9 +214,10 @@ function Open-ConsoleAddWizard {
         if($script:Wizard.operation){$script:Wizard.operation.pipeline.Stop();$script:Wizard.operation.pipeline.Dispose();$script:Wizard.operation.runspace.Dispose();$script:Wizard.operation=$null;$script:Wizard.workTimer.Stop()}
         Start-ConsoleWizardCatalogue
     }})
-    $c.WVerifyButton.Add_Click({Invoke-ConsoleWizardAction {Sync-ConsoleWizardConnection;Start-ConsoleAuthenticatedOperation Connection;$script:Wizard.controls.WSecretBox.Clear()}})
+    $c.WVerifyButton.Add_Click({Invoke-ConsoleWizardAction {Sync-ConsoleWizardConnection;Start-ConsoleAuthenticatedOperation Groups;$script:Wizard.controls.WSecretBox.Clear()}})
     $c.WReadGroupsButton.Add_Click({Invoke-ConsoleWizardAction {Start-ConsoleAuthenticatedOperation Groups}})
-    $c.WGroupPicker.ItemsSource=@($script:Console.groupDirectory)
+    $c.WIntentBox.ItemsSource=Get-ConsoleIntentChoices;$c.WIntentBox.SelectedIndex=0;$c.WGroupsGrid.Columns[2].ItemsSource=Get-ConsoleIntentChoices
+    Update-ConsoleWizardGroupList
     $c.WGroupsGrid.ItemsSource=$w.groups
     $c.WGroupsGrid.Add_SelectionChanged({Update-ConsoleWizardState})
     $c.WAddGroupButton.Add_Click({Invoke-ConsoleWizardAction {Add-ConsoleWizardGroup}})

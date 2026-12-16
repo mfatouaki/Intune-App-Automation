@@ -30,7 +30,7 @@ function Invoke-ConsoleSafe([scriptblock]$Action){& $Action}
 foreach($name in @('SourceCheckButton','CheckButton','PrepareButton','PublishButton','ReconcileButton','ConnectionButton','GroupsButton','IntuneAppsButton')){
     $script:Console.controls[$name].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
 }
-Check (($script:modes -join ',') -ceq 'Check/SourceOnly,Check,Prepare,Publish,Reconcile,Connection,Groups,Apps') 'All eight operation buttons route to their intended engine mode'
+Check (($script:modes -join ',') -ceq 'Check/SourceOnly,Check,Prepare,Publish,Reconcile,Groups,Groups,Apps') 'All eight operation buttons route to their intended engine mode (Connect also loads groups)'
 Set-ConsoleBusy $true
 Check (-not $script:Console.controls.PublishButton.IsEnabled -and -not $script:Console.controls.EditAppButton.IsEnabled) 'Mutation and run controls are disabled during an operation'
 Set-ConsoleBusy $false

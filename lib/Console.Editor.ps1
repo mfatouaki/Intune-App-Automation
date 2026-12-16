@@ -14,6 +14,8 @@ function Add-ConsoleEditorField([string]$Name,[string]$Label,[string]$Value='', 
             $control.SelectedItem=Get-CatalogueSourceLabel $Value
         }
         if($control.SelectedIndex -lt 0){$control.SelectedIndex=0}
+        $choiceLabels=(Get-ConsoleEditorChoiceLabels)[$Name]
+        if($choiceLabels){$control.ItemTemplate=New-ConsoleChoiceTemplate $choiceLabels}
     }else{$control=[Windows.Controls.TextBox]::new();$control.Text=$Value}
     $control.Padding='12,8';$control.MinHeight=40
     $script:Editor.panel.Children.Add($control)|Out-Null;$script:Editor.fields[$Name]=$control
@@ -22,6 +24,29 @@ function Add-ConsoleEditorField([string]$Name,[string]$Label,[string]$Value='', 
 # Display labels for stored Graph values; the stored values never change.
 function Get-ConsoleIntentChoices {@([pscustomobject]@{value='required';label='Required (installs automatically)'},[pscustomobject]@{value='available';label='Available (Company Portal)'},[pscustomobject]@{value='uninstall';label='Uninstall'})}
 function Get-ConsoleNotificationChoices {[ordered]@{showAll='Show all notifications';showReboot='Show only restart notifications';hideAll='Hide all notifications'}}
+# Plain labels for stored option values. Items stay raw strings, so stored values,
+# SelectedItem comparisons and saved files do not change; only the displayed text does.
+function Get-ConsoleEditorChoiceLabels {@{
+    context=@{system='All users (SYSTEM)';user='Signed-in user'}
+    versionDiscovery=@{microsoftIndex='Microsoft WinGet index (recommended)';''='Read the manifest folder on GitHub'}
+    installerType=@{''='Automatic (from the source)';msi='MSI installer';exe='EXE installer'}
+    installerFamily=@{''='Not set';msi='MSI';wix='WiX (MSI)';inno='Inno Setup';nullsoft='Nullsoft (NSIS)';burn='WiX Burn bundle';exe='Other EXE'}
+    installArgsMode=@{fixed='My own arguments';manifest='Use the WinGet manifest arguments'}
+    uninstallMethod=@{path='Run an uninstaller file';registry='Find by name in installed programs';registered='Use the app''s Windows uninstall entry'}
+    uninstallArgsMode=@{family='Default for the installer type';fixed='My own arguments'}
+    detectionType=@{''='Not set';msi='MSI product code';file='File version';registry='Registry value';registered='Windows uninstall entry'}
+    identitySource=@{fixed='My own values';manifest='From the WinGet manifest'}
+    signaturePolicy=@{exactPublishers='Signed by the listed publishers';wingetSigned='WinGet verification rules'}
+    detectionOutput=@{script='Detection script (recommended)';native='Intune file rule'}
+    restartBehavior=@{basedOnReturnCode='Based on the installer result';allow='Allow a restart';force='Force a restart';suppress='No restart'}
+    uninstallPrevious=@{false='No';true='Yes'}
+    updateOnly=@{false='No';true='Yes'}
+}}
+function New-ConsoleChoiceTemplate([hashtable]$Labels){
+    $triggers=foreach($key in $Labels.Keys){'<DataTrigger Binding="{Binding}" Value="'+[Security.SecurityElement]::Escape([string]$key)+'"><Setter Property="Text" Value="'+[Security.SecurityElement]::Escape([string]$Labels[$key])+'"/></DataTrigger>'}
+    $xaml='<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{Binding}"/><Style.Triggers>'+($triggers -join '')+'</Style.Triggers></Style></TextBlock.Style></TextBlock></DataTemplate>'
+    return [Windows.Markup.XamlReader]::Parse($xaml)
+}
 function Get-ConsoleEditorValue([string]$Name){
     $control=$script:Editor.fields[$Name]
     if($control -is [Windows.Controls.CheckBox]){return ([string][bool]$control.IsChecked).ToLowerInvariant()}
@@ -30,6 +55,12 @@ function Get-ConsoleEditorValue([string]$Name){
         return [string]$control.SelectedItem
     }
     return $control.Text.Trim()
+}
+function Sync-ConsoleEditorManagement {
+    if(-not $script:Editor.management -or $script:Editor.syncingManagement){return}
+    $mode=if(-not [bool]$script:Editor.enabled.IsChecked){'Paused'}elseif([bool]$script:Editor.auto.IsChecked){'Automatic'}else{'Check only'}
+    $script:Editor.syncingManagement=$true
+    try{$script:Editor.management.SelectedItem=$mode}finally{$script:Editor.syncingManagement=$false}
 }
 function Update-ConsoleEditorProfile {
     $script:Editor.fields['id'].IsReadOnly=($null -ne $script:Editor.original)
@@ -178,22 +209,39 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode,[switch]$DraftMode){
     $cancel=[Windows.Controls.Button]::new();$cancel.Content='Cancel';$cancel.Margin='8,0,0,0';$cancel.Padding='14,8';$cancel.IsCancel=$true;$buttons.Children.Add($cancel)|Out-Null
     $cancel.Add_Click({$script:Editor.window.DialogResult=$false})
     $window.Content=$grid
-    $script:Editor=@{window=$window;panel=$panel;fields=@{};labels=@{};tabs=$editorTabs;original=$Entry;save=$save;cancel=$cancel;catalogueMode=[bool]$CatalogueMode;draftMode=[bool]$DraftMode;result=$null;groups=[Collections.ObjectModel.ObservableCollection[object]]::new()}
+    $script:Editor=@{window=$window;panel=$panel;fields=@{};labels=@{};tabs=$editorTabs;original=$Entry;save=$save;cancel=$cancel;catalogueMode=[bool]$CatalogueMode;draftMode=[bool]$DraftMode;result=$null;management=$null;syncingManagement=$false;groups=[Collections.ObjectModel.ObservableCollection[object]]::new()}
     $close=[Windows.Controls.Button]::new();$close.Style=$window.FindResource('IconButton');$close.Content=[char]0x2715;$close.Width=40;$close.HorizontalAlignment='Right';$close.IsCancel=$true
     [Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($close,$true);$grid.Children.Add($close)|Out-Null
     $close.Add_Click({$script:Editor.window.DialogResult=$false})
     $profile='(Custom application)'
     $validation=[Windows.Controls.TextBlock]::new();$validation.TextWrapping='Wrap';$validation.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,'UiText');$validation.Margin='0,0,0,12';$panel.Children.Add($validation)|Out-Null;$script:Editor.validation=$validation
-    Add-ConsoleEditorField id 'Local ID (letters, numbers, hyphens; permanent after creation)' (Get-AppForgeProperty $Entry 'id' '')
+    # A new custom app needs its ID up front; otherwise identifiers are rarely touched and sit in an expander.
+    if(-not $Entry){Add-ConsoleEditorField id 'Local ID (letters, numbers, hyphens; permanent after creation)' ''}
     Add-ConsoleEditorField name 'Application name' (Get-AppForgeProperty $Entry 'name' '')
     Add-ConsoleEditorField publisher 'Publisher shown in Intune' (Get-AppForgeProperty $Entry 'publisher' '')
-    Add-ConsoleEditorField context 'Installation context' (Get-AppForgeProperty $Entry 'context' 'system') @('system','user')
-    Add-ConsoleEditorField intuneAppId 'Existing Intune Win32 app ID (blank for first publication)' (Get-AppForgeProperty $Entry 'intuneAppId' '')
+    Add-ConsoleEditorField context 'Install for' (Get-AppForgeProperty $Entry 'context' 'system') @('system','user')
+    # One Management choice, same words as the home grid. The hidden checkboxes keep
+    # the stored enabled/autoPublish fields exactly as before.
     foreach($pair in @(@('enabled','Track this application'),@('auto','Automatically publish updates to the configured groups'))){
-        $control=[Windows.Controls.CheckBox]::new();$control.Content=$pair[1];$control.Margin='0,12,0,0'
+        $control=[Windows.Controls.CheckBox]::new();$control.Content=$pair[1]
         $control.IsChecked=[bool](Get-AppForgeProperty $Entry $(if($pair[0] -eq 'auto'){'autoPublish'}else{'enabled'}) $false)
-        $panel.Children.Add($control)|Out-Null;$script:Editor[$pair[0]]=$control
+        $script:Editor[$pair[0]]=$control
     }
+    $managementLabel=[Windows.Controls.TextBlock]::new();$managementLabel.Text='Management';$managementLabel.Margin='0,8,0,4';$panel.Children.Add($managementLabel)|Out-Null
+    $management=[Windows.Controls.ComboBox]::new();$management.ItemsSource=@('Automatic','Check only','Paused');$management.Padding='12,8';$management.MinHeight=40;$panel.Children.Add($management)|Out-Null
+    $managementHint=[Windows.Controls.TextBlock]::new();$managementHint.Text='Automatic publishes new versions to the groups in Deployment. Check only finds new versions; you publish them. Paused ignores this app.';$managementHint.TextWrapping='Wrap';$managementHint.Margin='0,6,0,4';$managementHint.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,'UiMuted');$panel.Children.Add($managementHint)|Out-Null
+    $script:Editor.management=$management;$script:Editor.managementLabel=$managementLabel;$script:Editor.managementHint=$managementHint
+    Sync-ConsoleEditorManagement
+    $management.Add_SelectionChanged({
+        if($script:Editor.syncingManagement){return}
+        $mode=[string]$script:Editor.management.SelectedItem
+        $script:Editor.syncingManagement=$true
+        try{
+            $script:Editor.enabled.IsChecked=($mode -ne 'Paused')
+            if($mode -ne 'Paused'){$script:Editor.auto.IsChecked=($mode -eq 'Automatic')}
+        }finally{$script:Editor.syncingManagement=$false}
+    })
+    foreach($toggle in @($script:Editor.enabled,$script:Editor.auto)){$toggle.Add_Checked({Sync-ConsoleEditorManagement});$toggle.Add_Unchecked({Sync-ConsoleEditorManagement})}
     $source=Get-AppForgeProperty $Entry 'source' ([pscustomobject]@{})
     Add-ConsoleEditorField sourceType 'Update source' (Get-AppForgeProperty $source 'type' 'json') @('winget','github','json','evergreen','local')
     $sourceUrl=Get-AppForgeProperty $source 'url' (Get-AppForgeProperty $source 'id' (Get-AppForgeProperty $source 'folder' ''))
@@ -211,31 +259,36 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode,[switch]$DraftMode){
     Add-ConsoleEditorField itemsPath 'JSON installer array path (blank for root array or a single object)' (Get-AppForgeProperty $source 'itemsPath' '')
     $selection=Get-AppForgeProperty $source 'select' $null
     Add-ConsoleEditorField sourceSelection 'Exact JSON installer filters, e.g. {"Architecture":"x64","Type":"msi"}' $(if($selection){$selection|ConvertTo-Json -Compress}else{''})
+    $identifiers=[Windows.Controls.Expander]::new();$identifiers.Header='Advanced identifiers';$identifiers.Margin='0,16,0,0';$identifiers.IsExpanded=$false
+    $identifierPanel=[Windows.Controls.StackPanel]::new();$identifierPanel.Margin='0,4,0,0';$identifiers.Content=$identifierPanel;$panels.Application.Children.Add($identifiers)|Out-Null
+    $script:Editor.panel=$identifierPanel;$script:Editor.identifiers=$identifiers
+    if($Entry){Add-ConsoleEditorField id 'Local ID (letters, numbers, hyphens; permanent after creation)' (Get-AppForgeProperty $Entry 'id' '')}
+    Add-ConsoleEditorField intuneAppId 'Existing Intune Win32 app ID (blank for first publication)' (Get-AppForgeProperty $Entry 'intuneAppId' '')
     $panel=$panels.Packaging;$script:Editor.panel=$panel
-    $hint=[Windows.Controls.TextBlock]::new();$hint.Text='Catalogue profiles include these settings. Custom apps need silent commands, uninstall, detection and approved download/publisher rules.';$hint.TextWrapping='Wrap';$hint.Margin='0,0,0,8';$panel.Children.Add($hint)|Out-Null
+    $hint=[Windows.Controls.TextBlock]::new();$hint.Text='Apps from the catalogue are already set up here. Only custom apps need you to fill these in.';$hint.TextWrapping='Wrap';$hint.Margin='0,0,0,8';$panel.Children.Add($hint)|Out-Null
     Add-ConsoleComplexEditorFields $Entry
     $install=Get-AppForgeProperty $Entry 'installation' ([pscustomobject]@{});$detect=Get-AppForgeProperty $Entry 'detection' ([pscustomobject]@{})
     Add-ConsoleEditorField installerType 'Installer type' (Get-AppForgeProperty $install 'type' $(if($Entry){''}else{'msi'})) @('','msi','exe')
-    Add-ConsoleEditorField installerFamily 'Installer family (used to detect source format changes)' (Get-AppForgeProperty $install 'family' '') @('','msi','wix','inno','nullsoft','burn','exe')
-    Add-ConsoleEditorField installArgsMode 'Install arguments: fixed custom values or current WinGet manifest' (Get-AppForgeProperty $install 'argumentsMode' 'fixed') @('fixed','manifest')
+    Add-ConsoleEditorField installerFamily 'Installer technology (used to spot format changes)' (Get-AppForgeProperty $install 'family' '') @('','msi','wix','inno','nullsoft','burn','exe')
+    Add-ConsoleEditorField installArgsMode 'Where install arguments come from' (Get-AppForgeProperty $install 'argumentsMode' 'fixed') @('fixed','manifest')
     Add-ConsoleEditorField installArgs 'Silent install arguments' (Get-AppForgeProperty $install 'arguments' $(if($Entry){''}else{'/qn /norestart'}))
-    Add-ConsoleEditorField uninstallMethod 'Uninstall strategy: fixed path, name pattern, or registered product' (Get-AppForgeProperty $install 'uninstallMethod' 'path') @('path','registry','registered')
-    Add-ConsoleEditorField uninstallArgsMode 'Registered uninstall: installer family defaults or fixed arguments' (Get-AppForgeProperty $install 'uninstallArgumentsMode' 'family') @('family','fixed')
+    Add-ConsoleEditorField uninstallMethod 'How to uninstall' (Get-AppForgeProperty $install 'uninstallMethod' 'path') @('path','registry','registered')
+    Add-ConsoleEditorField uninstallArgsMode 'Where uninstall arguments come from' (Get-AppForgeProperty $install 'uninstallArgumentsMode' 'family') @('family','fixed')
     Add-ConsoleEditorField uninstallPath 'EXE uninstall path' (Get-AppForgeProperty $install 'uninstallPath' '')
     Add-ConsoleEditorField uninstallArgs 'Uninstall arguments' (Get-AppForgeProperty $install 'uninstallArguments' $(if($Entry){''}else{'/qn /norestart'}))
-    Add-ConsoleEditorField detectionType 'Version detection' (Get-AppForgeProperty $detect 'type' $(if($Entry){''}else{'msi'})) @('','msi','file','registry','registered')
+    Add-ConsoleEditorField detectionType 'How Intune detects the installed version' (Get-AppForgeProperty $detect 'type' $(if($Entry){''}else{'msi'})) @('','msi','file','registry','registered')
     Add-ConsoleEditorField registeredKeys 'Exact vendor Uninstall registry key names (semicolon separated)' ((Get-AppForgeProperty $detect 'keyNames' @()) -join '; ')
     Add-ConsoleEditorField registeredName 'Exact registered application name (optional when keys are present)' (Get-AppForgeProperty $detect 'displayName' '')
     Add-ConsoleEditorField registeredPublisher 'Registered publisher filter (optional)' (Get-AppForgeProperty $detect 'publisher' '')
-    Add-ConsoleEditorField identitySource 'Registered identity: fixed custom values or current WinGet manifest' (Get-AppForgeProperty $detect 'identitySource' 'fixed') @('fixed','manifest')
+    Add-ConsoleEditorField identitySource 'Where the uninstall entry details come from' (Get-AppForgeProperty $detect 'identitySource' 'fixed') @('fixed','manifest')
     Add-ConsoleEditorField productCode 'MSI Product Code (auto to read it from the MSI)' (Get-AppForgeProperty $detect 'productCode' $(if($Entry){''}else{'auto'}))
     Add-ConsoleEditorField detectionPath 'File / registry detection path' (Get-AppForgeProperty $detect 'path' '')
     Add-ConsoleEditorField detectionValue 'Registry version value name' (Get-AppForgeProperty $detect 'valueName' '')
     Add-ConsoleEditorField displayNamePattern 'Registry installed-product name pattern (anchored regex)' (Get-AppForgeProperty $detect 'displayNamePattern' '')
     Add-ConsoleEditorField downloadHosts 'Approved installer domains (comma separated)' ((Get-AppForgeProperty $Entry 'allowedDownloadHosts' @()) -join ', ')
     Add-ConsoleEditorField publishers 'Exact Authenticode publishers (semicolon separated)' ((Get-AppForgeProperty $Entry 'trustedPublishers' @()) -join '; ')
-    Add-ConsoleEditorField signaturePolicy 'Installer verification (exact signers always remain mandatory when listed)' (Get-AppForgeProperty $Entry 'signaturePolicy' 'exactPublishers') @('exactPublishers','wingetSigned')
-    Add-ConsoleEditorField detectionOutput 'Intune detection output (script supports numeric version fallbacks; native file rules use FileVersion)' (Get-AppForgeProperty $Entry 'detectionOutput' 'script') @('script','native')
+    Add-ConsoleEditorField signaturePolicy 'Installer verification (listed signers are always required)' (Get-AppForgeProperty $Entry 'signaturePolicy' 'exactPublishers') @('exactPublishers','wingetSigned')
+    Add-ConsoleEditorField detectionOutput 'Intune detection rule' (Get-AppForgeProperty $Entry 'detectionOutput' 'script') @('script','native')
     $trust=[Windows.Controls.CheckBox]::new();$trust.Content='I approve the listed download domains and publisher names';$trust.Margin='0,12,0,0';$trust.IsChecked=-not [bool](Get-AppForgeProperty (Get-AppForgeProperty $Entry 'catalogue' $null) 'trustReviewRequired' $false);$panel.Children.Add($trust)|Out-Null;$script:Editor.trustApproved=$trust
     if(-not $Entry){$trust.IsChecked=$false}
     if(-not $CatalogueMode -and -not $DraftMode){$trust.Visibility='Collapsed'}
@@ -268,9 +321,9 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode,[switch]$DraftMode){
         $known=@($script:Console.groupDirectory|Where-Object id -EQ $group.id)
         $script:Editor.groups.Add([pscustomobject]@{id=$group.id;displayName=$(if($known.Count){$known[0].displayName}else{[string](Get-AppForgeProperty $group 'displayName' '')});intent=(Get-AppForgeProperty $group 'intent' 'required');exclude=[bool](Get-AppForgeProperty $group 'exclude' $false)})
     }
-    $hint=[Windows.Controls.TextBlock]::new();$hint.Text='Choose groups read from Intune. Refresh the list on Connection. Required, available and uninstall are supported; there is no fixed pilot group.';$hint.TextWrapping='Wrap';$hint.Margin='0,0,0,14';$panel.Children.Add($hint)|Out-Null
-    $picker=[Windows.Controls.ComboBox]::new();$picker.DisplayMemberPath='displayName';$picker.ItemsSource=@($script:Console.groupDirectory);$picker.MinHeight=40;$picker.IsEnabled=$script:Console.groupDirectory.Count -gt 0;$picker.ToolTip='Select an Intune group by name';$panel.Children.Add($picker)|Out-Null;$script:Editor.groupPicker=$picker
-    if(-not $script:Console.groupDirectory.Count){$emptyHint=[Windows.Controls.TextBlock]::new();$emptyHint.Text='No groups loaded. Use Read groups in Connection, or add a group ID below.';$emptyHint.TextWrapping='Wrap';$emptyHint.Margin='0,8,0,4';$emptyHint.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,'UiMuted');$panel.Children.Add($emptyHint)|Out-Null}
+    $hint=[Windows.Controls.TextBlock]::new();$hint.Text='Pick the Intune groups that get this app, and how: Required installs it, Available shows it in Company Portal.';$hint.TextWrapping='Wrap';$hint.Margin='0,0,0,14';$panel.Children.Add($hint)|Out-Null
+    $picker=[Windows.Controls.ComboBox]::new();$picker.DisplayMemberPath='displayName';$picker.IsEditable=$true;$picker.StaysOpenOnEdit=$true;[Windows.Controls.TextSearch]::SetTextPath($picker,'displayName');$picker.ItemsSource=@($script:Console.groupDirectory|Sort-Object displayName);$picker.MinHeight=40;$picker.IsEnabled=$script:Console.groupDirectory.Count -gt 0;$picker.ToolTip='Select an Intune group by name';$panel.Children.Add($picker)|Out-Null;$script:Editor.groupPicker=$picker
+    if(-not $script:Console.groupDirectory.Count){$emptyHint=[Windows.Controls.TextBlock]::new();$emptyHint.Text='No groups loaded. Open Connection and click Connect to load them, or add a group by ID below.';$emptyHint.TextWrapping='Wrap';$emptyHint.Margin='0,8,0,4';$emptyHint.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,'UiMuted');$panel.Children.Add($emptyHint)|Out-Null}
     $intentPicker=[Windows.Controls.ComboBox]::new();$intentPicker.ItemsSource=(Get-ConsoleIntentChoices);$intentPicker.DisplayMemberPath='label';$intentPicker.SelectedValuePath='value';$intentPicker.SelectedIndex=0;$intentPicker.Margin='0,8,0,8';$panel.Children.Add($intentPicker)|Out-Null;$script:Editor.intentPicker=$intentPicker
     $addNamed=[Windows.Controls.Button]::new();$addNamed.Content='Assign selected group';$addNamed.HorizontalAlignment='Left';$panel.Children.Add($addNamed)|Out-Null;$script:Editor.addNamedGroup=$addNamed
     $addNamed.IsEnabled=$false
@@ -320,11 +373,11 @@ function New-ConsoleAppEditor($Entry,[switch]$CatalogueMode,[switch]$DraftMode){
     Update-ConsoleSourceVisibility
     foreach($name in @('installerType','installerFamily','installArgsMode','uninstallMethod','uninstallArgsMode','detectionType','identitySource','signaturePolicy')){$script:Editor.fields[$name].Add_SelectionChanged({Update-ConsolePackagingVisibility;Update-ConsoleEditorCompleteness})}
     if($CatalogueMode){
-        $editorTabs.Items[1].Visibility='Collapsed';$script:Editor.enabled.Visibility='Collapsed';$script:Editor.auto.Visibility='Collapsed'
+        $editorTabs.Items[1].Visibility='Collapsed';foreach($part in @($script:Editor.management,$script:Editor.managementLabel,$script:Editor.managementHint)){$part.Visibility='Collapsed'}
         $script:Editor.fields.intuneAppId.Visibility='Collapsed';$script:Editor.labels.intuneAppId.Visibility='Collapsed'
         $save.Content='Save catalogue profile';$title.Text='Catalogue profile'
     }
-    if($DraftMode){$script:Editor.enabled.Visibility='Collapsed';$script:Editor.auto.Visibility='Collapsed';$save.Content='Apply to draft';$title.Text='Advanced application settings'}
+    if($DraftMode){foreach($part in @($script:Editor.management,$script:Editor.managementLabel,$script:Editor.managementHint)){$part.Visibility='Collapsed'};$save.Content='Apply to draft';$title.Text='Advanced application settings'}
     foreach($control in $script:Editor.fields.Values){if($control -is [Windows.Controls.TextBox]){$control.Add_TextChanged({Update-ConsoleEditorCompleteness})}elseif($control -is [Windows.Controls.CheckBox]){$control.Add_Checked({Update-ConsoleEditorCompleteness});$control.Add_Unchecked({Update-ConsoleEditorCompleteness})}else{$control.Add_SelectionChanged({Update-ConsoleEditorCompleteness})}}
     $trust.Add_Checked({Update-ConsoleEditorCompleteness});$trust.Add_Unchecked({Update-ConsoleEditorCompleteness})
     Update-ConsoleEditorCompleteness

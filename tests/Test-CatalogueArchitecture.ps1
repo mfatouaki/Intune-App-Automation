@@ -17,6 +17,13 @@ Check ((New-CataloguePreparedProfile (New-Record @('x86','x64'))).architecture -
 Check ((New-CataloguePreparedProfile (New-Record @('neutral'))).architecture -eq 'x64') 'Neutral installers stay x64 profiles'
 $rejected=$false;try{$null=New-CataloguePreparedProfile (New-Record @('arm64'))}catch{$rejected=$_.Exception.Message -like 'No supported x64, x86*'}
 Check $rejected 'arm64-only packages are still rejected'
+# WinGet identifiers may contain '+' (Notepad++, VCRedist.2015+); other characters stay rejected.
+$plus=New-Record @('x64');$plus.packageId='Notepad++.Notepad++';$plus.manifest.PackageIdentifier='Notepad++.Notepad++'
+$plusProfile=New-CataloguePreparedProfile $plus
+Check ($plusProfile.source.id -ceq 'Notepad++.Notepad++' -and $plusProfile.id -eq 'wg-notepad---notepad--') "WinGet identifiers containing '+' are accepted with a safe local ID"
+$bad=New-Record @('x64');$bad.packageId='Contoso.Tool;x';$bad.manifest.PackageIdentifier='Contoso.Tool;x'
+$rejected=$false;try{$null=New-CataloguePreparedProfile $bad}catch{$rejected=$_.Exception.Message -like 'A valid WinGet package identifier*'}
+Check $rejected 'Other identifier characters are still rejected'
 # Intune: an x86 app must stay applicable to x64 devices.
 $publish=[IO.File]::ReadAllText((Join-Path $Root 'engine\lib\Intune.ps1'))
 Check ($publish -match "allowedArchitectures=\`$\(if\(\`$options\.architecture -eq 'x86'\)\{'x86,x64'\}") 'x86 apps are allowed on x64 devices'

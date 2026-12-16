@@ -13,7 +13,7 @@ function Get-ConsoleAppProgress($Entry,$Reports,[string]$Name){
     $enabled=[bool](Get-AppForgeProperty $Entry 'enabled' $false)
     $auto=[bool](Get-AppForgeProperty $Entry 'autoPublish' $false)
     $mode=if(-not $enabled){'Paused'}elseif($auto){'Automatic'}else{'Check only'}
-    $status=if(-not $enabled){'Paused'}elseif($latest){$latest.status}else{'Not checked'}
+    $status=if($latest){$latest.status}elseif(-not $enabled){'-'}else{'Not checked'}
     $detail=if($latest){$latest.detail}else{'Check versions to discover the latest release.'}
     if($enabled -and $auto -and -not $included.Count){$status='Groups required';$detail='Configure an included group before automatic publication.'}
     return [pscustomobject]@{

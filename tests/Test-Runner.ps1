@@ -91,6 +91,8 @@ $before=$script:published;$result=Invoke-SimpleUpdateCycle $document Publish
 Check ($result[0].status -ceq 'Error' -and $script:published -eq $before) 'Uncertain publication blocks repeat mutation'
 $changed=$document|ConvertTo-Json -Depth 20|ConvertFrom-Json;$changed.connection.tenantId='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 Blocked {Set-UpdateEngineConfiguration $changed} 'Tenant switch cannot reuse another tenant state directory'
+$labelDoc=[pscustomobject]@{apps=@([pscustomobject]@{id='a';groups=@([pscustomobject]@{id='g-1';displayName='Pilot devices'})})}
+Check ((Get-UpdateReportGroupName ([pscustomobject]@{id='g-1';name='g-1'}) $labelDoc) -ceq 'Pilot devices') 'Reporting shows the saved group name when an older report kept only the ID'
 foreach($path in @((Join-Path $root 'Update-IntuneApps.ps1'),(Join-Path $root 'lib\Runner.ps1'))){
  $tokens=$null;$errors=$null;$null=[Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
  Check ($errors.Count -eq 0) ('PowerShell syntax: '+[IO.Path]::GetFileName($path))

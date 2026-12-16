@@ -1,14 +1,14 @@
 # Using Intune App Automation
 
-The portable app manages your application configuration and uses the existing update engine. Its catalogue contains 5,410 configuration-complete profiles. That label does not certify a vendor installer or a device deployment.
+The portable app manages your application configuration and uses the existing update engine. Its catalogue contains 6,653 configuration-complete profiles. That label does not certify a vendor installer or a device deployment.
 
 ## Add an application
 
 Select **Add application** on the Applications page.
 
-1. **Connection:** enter your App Registration details and select **Verify connection**, or **Continue offline** to configure an app without contacting Intune. A previously verified connection skips this step.
-2. **Application:** search the catalogue and select a profile. Complete profiles are shown by default; **Include incomplete apps** exposes entries needing settings. **Custom app** opens the existing source/installation/detection editor. **Manage catalogue** supports additions, edits, deletion, JSON import and HTTPS JSON API import.
-3. **Groups:** choose groups already read from Intune, enter a group GUID, or explicitly select **Read groups**. Choose Required, Available or Uninstall. Advanced deployment settings retain group schedules and notification settings.
+1. **Connection:** enter your App Registration details and select **Connect** (it saves, checks access and loads your groups), or **Continue offline** to configure an app without contacting Intune. A saved connection skips this step (Back returns to it).
+2. **Application:** search the catalogue and select a profile. Popular apps are listed first; **Show apps that need extra settings** exposes entries needing settings. **Custom app** opens the existing source/installation/detection editor. **Manage catalogue** supports additions, edits, deletion, JSON import and HTTPS JSON API import.
+3. **Groups:** pick groups by name (the list loads by itself when connected; type to search). A group ID can still be added under **Group not in the list? Add it by ID**. Choose Required, Available or Uninstall. Advanced deployment settings retain group schedules and notification settings.
 4. **Summary:** review the app and choose its management mode. **Save application** saves configuration only. It does not launch a download, packaging or publication.
 
 **Cancel** discards the assistant's draft and returns to Applications. Canceling the nested custom/advanced editor leaves the assistant's current draft unchanged. Neither action opens the catalogue or saves an application.
@@ -29,7 +29,7 @@ Change the mode directly in an application row. Automatic requires complete sett
 
 **Publish to Intune (N apps)** downloads, verifies, packages and publishes eligible Automatic apps. While no app is Automatic with an included group, the button stays disabled and a hint below it explains what to set. A version already in Intune is reported as Up to date: changed settings such as programs to close apply to the next version. The count covers the configuration, including apps hidden by a search/filter. A filter only changes the visible list.
 
-Open **Advanced actions** below those buttons for separate comparison, download/packaging, reconciliation, catalogue management and JSON import. The row menu opens **Configure application**, **Version safety and rollback**, or **Remove from configuration**. Removal does not delete an Intune app.
+Open **More actions** below those buttons for separate comparison, download/packaging, reconciliation, catalogue management and JSON import. The row menu opens **Configure application**, **Version safety and rollback**, or **Remove from configuration**. Removal does not delete an Intune app.
 
 ## Advanced settings
 
@@ -45,7 +45,7 @@ In **Configure application → Advanced → Dependencies**, select another confi
 
 The prerequisite must already be published or associated with an existing published Win32 app before the dependent app is published. Both must use the same installation context. Circular and duplicate dependencies are rejected; removing a referenced configured app is blocked until the reference is removed.
 
-After a prerequisite update is confirmed, the latest managed **Automatic** parents follow its new ID without repackaging an unchanged parent. Paused/Check only parents are left unchanged. Previously fixed references need to be changed to application references and published once to establish tracked history. Unpublished changes to the parent's dependency settings are not applied to its older publication. Uncertain changes require **Reconcile publication**; it reads evidence without repeating remote writes.
+After a prerequisite update is confirmed, the latest managed **Automatic** parents follow its new ID without repackaging an unchanged parent. Paused/Check only parents are left unchanged. Previously fixed references need to be changed to application references and published once to establish tracked history. Unpublished changes to the parent's dependency settings are not applied to its older publication. Uncertain changes require **Repair an interrupted publish**; it reads evidence without repeating remote writes.
 
 ### Review before publication
 
@@ -59,7 +59,7 @@ Every worker authenticates independently. A previous successful read is evidence
 
 ## Appearance and activity
 
-Choose **Windows**, **Light** or **Dark** at the bottom of the sidebar. Windows follows the current Windows application theme; the choice is saved locally. The initial window is bounded by your work area. Resize or maximize it to change the table space. Narrow windows allow horizontal scrolling; longer lists scroll vertically. The Applications page also scrolls when expanded **Advanced actions** need more space, so every button remains reachable without maximizing.
+Choose **Windows**, **Light** or **Dark** at the bottom of the sidebar. Windows follows the current Windows application theme; the choice is saved locally. The initial window is bounded by your work area. Resize or maximize it to change the table space. Narrow windows allow horizontal scrolling; longer lists scroll vertically. The Applications page also scrolls when expanded **More actions** need more space, so every button remains reachable without maximizing.
 
 Notepad++ and Firefox use bundled official identification images. A valid local icon selected in the editor takes priority. Applications without an available image keep their initials. Display images do not alter the icon selected for publication in Intune.
 

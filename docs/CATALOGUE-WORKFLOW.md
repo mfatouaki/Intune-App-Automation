@@ -18,7 +18,7 @@ version does not freeze future updates.
 
 ## Catalogue contents
 
-The default catalogue contains **5,410 complete configurations**, including
+The default catalogue contains **6,653 complete configurations**, including
 **271 ZIP profiles** with a declared MSI/EXE entry point. Examples include
 Bluebeam Revu, Autodesk Single Sign On, DisplayLink Graphics, MobaXterm and
 TeamViewer Host.

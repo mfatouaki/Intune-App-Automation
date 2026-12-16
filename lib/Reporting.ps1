@@ -141,7 +141,7 @@ function ConvertTo-UpdateReportingRun($Report,$Document=$null,[string]$FallbackA
         $groups=Get-UpdateReportProperty $row 'groups' $null
         if($null -eq $groups){$groups=if($entry.Count){Get-UpdateReportGroups $entry[0]}else{@()}}
         $groups=@($groups|ForEach-Object {$_})
-        $groupText=@(foreach($g in $groups){(ConvertTo-UpdateReportSafeText (Get-UpdateReportProperty $g 'name' (Get-UpdateReportProperty $g 'id' '')) $Document 150)+$(if(Get-UpdateReportProperty $g 'exclude' $false){' (excluded)'}else{' ['+(Get-UpdateReportProperty $g 'intent' 'required')+']'})}) -join '; '
+        $groupText=@(foreach($g in $groups){(ConvertTo-UpdateReportSafeText (Get-UpdateReportGroupName $g $Document) $Document 150)+$(if(Get-UpdateReportProperty $g 'exclude' $false){' (excluded)'}else{' ['+(Get-UpdateReportProperty $g 'intent' 'required')+']'})}) -join '; '
         if(-not $groupText){$groupText='No groups'}
         $status=ConvertTo-UpdateReportSafeText (Get-UpdateReportProperty $row 'status' 'Unknown') $Document 80
         $detail=ConvertTo-UpdateReportSafeText (Get-UpdateReportProperty $row 'detail' '') $Document
@@ -236,7 +236,7 @@ function New-UpdateReportingSummary($Runs,$Document=$null,[ValidateSet(7,30)][in
     $sources=@($issues|Where-Object issueCode -EQ 'source')
     $profiles=@($issues|Where-Object issueCode -EQ 'profile-review')
     $email=Get-UpdateEmailSettings $Document
-    return [pscustomobject]@{days=$Days;from=$cutoff.ToString('o');to=$Now.ToString('o');runs=$runs;rows=$rows;currentRows=$currentRows;currentRun=$(if($current.Count){$current[0]}else{$null});checkedApps=@($allRows|Where-Object {$_.appId -or $_.app -notin @('Update run','Report history')}|Group-Object {if($_.appId){$_.appId}else{$_.app}}).Count;published=$publications.Count;needsAttention=$issues.Count;issues=$issues;sourceIssues=$sources.Count;profileIssues=$profiles.Count;recurring=$recurring;dependenciesUpdated=[int]((@($allRows|ForEach-Object {[int](Get-UpdateReportProperty $_ 'dependenciesUpdated' 0)})+0|Measure-Object -Sum).Sum);lastSuccessfulRun=$(if($successful.Count){$successful[0].at}else{''});lastRun=$(if($runs.Count){$runs[0].at}else{''});emailEnabled=$email.enabled;historyNote=$(if($runs.Count){'Based on available local run history. Counters cover the period and application search; result filters limit the table. All times are UTC.'}else{'No recorded update runs in this period. Run a version check to populate Reporting.'})}
+    return [pscustomobject]@{days=$Days;from=$cutoff.ToString('o');to=$Now.ToString('o');runs=$runs;rows=$rows;currentRows=$currentRows;currentRun=$(if($current.Count){$current[0]}else{$null});checkedApps=@($allRows|Where-Object {$_.appId -or $_.app -notin @('Update run','Report history')}|Group-Object {if($_.appId){$_.appId}else{$_.app}}).Count;published=$publications.Count;needsAttention=$issues.Count;issues=$issues;sourceIssues=$sources.Count;profileIssues=$profiles.Count;recurring=$recurring;dependenciesUpdated=[int]((@($allRows|ForEach-Object {[int](Get-UpdateReportProperty $_ 'dependenciesUpdated' 0)})+0|Measure-Object -Sum).Sum);lastSuccessfulRun=$(if($successful.Count){$successful[0].at}else{''});lastRun=$(if($runs.Count){$runs[0].at}else{''});emailEnabled=$email.enabled;historyNote=$(if($runs.Count){'Based on available local run history. Counters cover the period and application search; result filters limit the table. Times are in your local time; exports keep UTC.'}else{'No recorded update runs in this period. Run a version check to populate Reporting.'})}
 }
 function ConvertTo-UpdateReportHtmlText($Value){return [Net.WebUtility]::HtmlEncode([string]$Value)}
 function Get-UpdateReportLogo([string]$Root,[switch]$ForEmail) {
@@ -299,4 +299,13 @@ function Write-UpdateReportingJson([string]$Path,$Value) {
         [IO.File]::WriteAllText($temp,($Value|ConvertTo-Json -Depth 25),[Text.UTF8Encoding]::new($false))
         if([IO.File]::Exists($Path)){[IO.File]::Replace($temp,$Path,[Management.Automation.Language.NullString]::Value)}else{[IO.File]::Move($temp,$Path)}
     }finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+}
+function Get-UpdateReportGroupName($Group,$Document=$null){
+    # Prefer the stored name; fall back to the last name read from Intune, then the ID.
+    $name=[string](Get-UpdateReportProperty $Group 'name' (Get-UpdateReportProperty $Group 'displayName' ''));$id=[string](Get-UpdateReportProperty $Group 'id' '')
+    if($name -and $name -ne 'Manual group' -and $name -ine $id){return $name}
+    # Older run reports kept only the ID: reuse the name saved with the same group in apps.json.
+    foreach($app in @(Get-UpdateReportProperty $Document 'apps' @()|ForEach-Object {$_})){foreach($g in @(Get-UpdateReportProperty $app 'groups' @()|ForEach-Object {$_})){$n=[string](Get-UpdateReportProperty $g 'name' (Get-UpdateReportProperty $g 'displayName' ''));if($id -and [string](Get-UpdateReportProperty $g 'id' '') -ieq $id -and $n -and $n -ne 'Manual group'){return $n}}}
+    if($id -and (Get-Command Get-AFRows -ErrorAction SilentlyContinue)){try{$row=@(Get-AFRows 'SELECT display_name FROM group_labels WHERE id=@id ORDER BY checked_at DESC LIMIT 1' @{id=$id});if($row.Count -and $row[0]['display_name']){return [string]$row[0]['display_name']}}catch{}}
+    return $id
 }

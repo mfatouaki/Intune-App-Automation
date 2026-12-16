@@ -134,6 +134,14 @@ function Add-ConsoleLocalTime($Rows){
     return ,@(@($Rows)|Where-Object {$_}|ForEach-Object {
         $at=[DateTimeOffset]::MinValue
         $text=if([DateTimeOffset]::TryParse([string]$_.time,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$at)){$at.ToLocalTime().ToString('yyyy-MM-dd HH:mm')}else{[string]$_.time}
+        if([string]$_.intuneVersion -eq '0.0.0'){$_.intuneVersion=''} # older reports used 0.0.0 for a first publication
+        $_|Add-Member -NotePropertyName detailShort -NotePropertyValue (Get-ConsoleShortDetail ([string]$_.detail)) -Force
         $_|Add-Member -NotePropertyName timeLocal -NotePropertyValue $text -Force -PassThru
     })
+}
+function Get-ConsoleShortDetail([string]$Detail){
+    # Display only: one plain sentence; the full text stays in the details box.
+    if($Detail -match 'New Win32 version [0-9a-fA-F-]{36}'){return 'New version published to Intune.'}
+    if($Detail -match 'Microsoft Graph \w+ / HTTP (\w+)'){return ('Intune refused the request ('+$Matches[1]+'). Select the line for details.')}
+    return (($Detail -split '[\r\n]')[0])
 }

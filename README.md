@@ -6,7 +6,7 @@
 <a href="../../releases"><img src="https://img.shields.io/github/v/release/mfatouaki/Intune-App-Automation?include_prereleases&label=release&color=orange" alt="Latest release"></a>
 <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10 and 11">
 <img src="https://img.shields.io/badge/Microsoft%20Intune-Win32%20apps-0078D4" alt="Microsoft Intune Win32 apps">
-<img src="https://img.shields.io/badge/profiles-5%2C410-2ea44f" alt="5,410 ready profiles">
+<img src="https://img.shields.io/badge/profiles-6%2C653-2ea44f" alt="6,653 ready profiles">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
 </p>
 
@@ -30,7 +30,7 @@ Patching services solve this for a subscription. Scripts solve it one app at a t
 
 ## What it does
 
-**1. Add an app in four steps.** Search 5,410 ready profiles, pick your groups, choose how much the tool may do. Nothing is downloaded or published when you save.
+**1. Add an app in four steps.** Search 6,653 ready profiles, pick your groups, choose how much the tool may do. Nothing is downloaded or published when you save.
 
 <p align="center"><img src="docs/images/add-groups.png" alt="Add application wizard, groups step, with a pilot group assigned as required" width="760"></p>
 
@@ -52,7 +52,7 @@ Patching services solve this for a subscription. Scripts solve it one app at a t
 ## Built for the real tenant, not the demo
 
 - **The app was deleted by hand in Intune?** The next run notices it and publishes it again.
-- **A run was cut off mid-publication?** *Reconcile publication* reads Intune to confirm what really exists before writing anything again.
+- **A run was cut off mid-publication?** *Repair an interrupted publish* reads Intune to confirm what really exists before writing anything again.
 - **A vendor changed its installer or silent switches?** Version safety stops publication until you approve the change, and lets you block a bad version and restore earlier assignments.
 - **7-Zip ships unsigned installers?** You can accept them on the official WinGet hash, an option that is off by default. A present but broken signature is always rejected.
 - **App needs a runtime first?** Dependencies follow the newest published version of the prerequisite automatically.

@@ -6,7 +6,7 @@ Run these steps in a test tenant before production. Keep automatic publication a
 
 1. Extract the complete ZIP to a short local folder; open `IntuneAppAutomation.exe`.
 2. Verify Applications, Connection, Activity and Automation open correctly, the logo/signature are present and Dark/Light/Windows appearance is readable.
-3. Open **Add from catalogue**. Expect **5,410 complete profiles** in a fresh installation. Old local overrides may change that count.
+3. Open **Add from catalogue**. Expect **6,653 complete profiles** in a fresh installation. Old local overrides may change that count.
 4. Search for Mozilla Firefox or another approved app. Add it; tracking should be on and automatic publication off.
 5. Open Configure. Change a harmless display setting, save and reopen. Resize the application list and expand More; controls should remain accessible.
 
@@ -38,7 +38,7 @@ Run these steps in a test tenant before production. Keep automatic publication a
 2. Publish to Intune. Confirm content upload, app properties, detection, requirements, icon and assignments in Intune.
 3. Run again with the same version. Expect no duplicate application or new upload.
 4. Validate a later version or controlled internal feed: expect a new Win32 version, preserved assignments and the configured supersedence behaviour.
-5. Inspect Reconcile publication after any uncertain operation. It should confirm remote state without blindly repeating writes.
+5. Use Repair an interrupted publish after any uncertain operation. It should confirm remote state without blindly repeating writes.
 
 Device installation, upgrade and uninstall remain your Intune validation. Do not use a deliberately downgraded or altered public hash as an update test.
 

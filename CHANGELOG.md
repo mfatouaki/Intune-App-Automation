@@ -8,6 +8,14 @@
 - A first publication no longer shows `0.0.0` as the previous version; email reports show `New`.
 - Groups added by ID show their real name once the group list is loaded, instead of `Manual group`.
 - Removed an unused old copy of the catalogue from `profiles`.
+- Catalogue grows from 5,410 to 6,653 profiles: WinGet IDs with "+" (such as Microsoft.VCRedist.2015+.x64) and apps that only ship a 32-bit installer are now included.
+- Simpler interface:
+  - One **Connect** button saves the connection, checks Intune access and loads your groups.
+  - Groups are picked by name from a searchable list that loads by itself; adding by ID is still possible.
+  - Add application lists popular apps first, uses plain labels and starts at the app list when a connection is saved.
+  - The header badge links to Connection, **More actions** uses plain names with tooltips, and Activity shows a plain sentence per result.
+  - Reporting shows group names instead of IDs; Automation explains the schedule in three plain steps.
+  - The app editor hides rarely used identifiers and explains packaging choices in plain words.
 
 ## 1.0.0-beta.1 (public preview)
 

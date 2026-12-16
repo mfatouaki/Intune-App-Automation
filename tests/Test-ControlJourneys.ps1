@@ -24,9 +24,9 @@ $timer.Add_Tick({
  $timer.Stop()
  try{
   $script:Editor.tabs.SelectedIndex=0;$script:Editor.window.UpdateLayout()
-  foreach($toggle in @($script:Editor.enabled,$script:Editor.auto)){
-   $label=Find-RenderedLabel $toggle ([string]$toggle.Content)
-   Check ($label -and $label.Foreground.ToString() -eq $script:Console.window.FindResource('UiText').ToString()) ('Actual rendered toggle label uses readable theme text: '+$toggle.Content)
+  foreach($toggle in @($script:Editor.management)){
+   $label=Find-RenderedLabel $toggle ([string]$toggle.SelectedItem)
+   Check ($label -and $label.Foreground.ToString() -eq $script:Console.window.FindResource('UiText').ToString()) ('Actual rendered management choice uses readable theme text: '+$toggle.SelectedItem)
   }
   Render $script:Editor.window 'application-labels'
   $script:Editor.tabs.SelectedIndex=1;$script:Editor.window.UpdateLayout()
@@ -43,7 +43,7 @@ $timer.Add_Tick({
   $grid.UpdateLayout();$intent=$grid.Columns[2].GetCellContent($row);$intent.SelectedValue='available'
   $intent.GetBindingExpression([Windows.Controls.Primitives.Selector]::SelectedValueProperty).UpdateSource();$grid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Cell,$true)|Out-Null;$grid.CommitEdit([Windows.Controls.DataGridEditingUnit]::Row,$true)|Out-Null
   Check ($row.id -eq '11111111-2222-3333-4444-555555555555' -and $row.intent -eq 'available') 'User edits commit GUID and intent into the assignment model'
-  $script:Editor.auto.IsChecked=$true
+  $script:Editor.management.SelectedItem='Automatic'
   Render $script:Editor.window 'deployment'
   Click $script:Editor.save
  }catch{$script:journeyError=$_.Exception.Message+' (test line '+$_.InvocationInfo.ScriptLineNumber+')';$script:Editor.window.Close()}

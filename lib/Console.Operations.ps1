@@ -115,7 +115,7 @@ function Complete-ConsoleOperation {
                 if($operation.mode -ne 'Connection'){$script:Console.controls.DirectoryGrid.ItemsSource=@($report.data)}
                 if($operation.mode -eq 'Groups'){
                     $script:Console.groupDirectory=@($report.data)
-                    if($script:Wizard){$script:Wizard.controls.WGroupPicker.ItemsSource=$script:Console.groupDirectory}
+                    Update-ConsoleWizardGroupList
                 }
                 if(-not $script:Wizard){$script:Console.controls.Tabs.SelectedIndex=1}
             }
@@ -173,7 +173,9 @@ function Initialize-ConsoleCommands {
     $controls.ReconcileButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Reconcile}})
     Add-ConsoleSafetyAction
     $controls.SaveConnectionButton.Add_Click({Invoke-ConsoleSafe {Save-ConsoleConnection}})
-    $controls.ConnectionButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Connection}})
+    $controls.ReadStatus.Add_MouseLeftButtonUp({$script:Console.controls.ConnectionNav.IsChecked=$true})
+    # Connect = save, verify and load groups in one Intune read.
+    $controls.ConnectionButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Groups}})
     $controls.GroupsButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Groups}})
     $controls.IntuneAppsButton.Add_Click({Invoke-ConsoleSafe {Start-ConsoleAuthenticatedOperation Apps}})
     $controls.CopyDirectoryIdButton.Add_Click({Invoke-ConsoleSafe {if(-not $script:Console.controls.DirectoryGrid.SelectedItem){throw 'Select a group or application first.'};[Windows.Clipboard]::SetText([string]$script:Console.controls.DirectoryGrid.SelectedItem.id);$script:Console.controls.StatusText.Text='Selected ID copied.'}})
