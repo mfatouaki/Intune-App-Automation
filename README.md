@@ -7,7 +7,7 @@
 <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4" alt="Windows 10 and 11">
 <img src="https://img.shields.io/badge/Microsoft%20Intune-Win32%20apps-0078D4" alt="Microsoft Intune Win32 apps">
 <img src="https://img.shields.io/badge/profiles-6%2C653-2ea44f" alt="6,653 ready profiles">
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue" alt="License"></a>
 </p>
 
 <p align="center"><b>Pick an app once. Every new version lands in Intune by itself: downloaded, verified, packaged and assigned to the same groups.</b></p>
@@ -100,6 +100,6 @@ This is a preview and your feedback shapes 1.0. Open an [issue](../../issues) wi
 
 ## License
 
-[MIT](LICENSE): free to use, change and share, including at work. Bundled third-party components keep their own licences ([notices](THIRD-PARTY-NOTICES.md)).
+[PolyForm Noncommercial 1.0.0](LICENSE): free for personal, study, hobby, charity, educational and other noncommercial use. Commercial use needs a separate licence from the author. Bundled third-party components keep their own licences ([notices](THIRD-PARTY-NOTICES.md)).
 
 Built by [Mehdi Fatouaki](https://mehdifatouaki.com), Modern Workplace and Intune engineer.
